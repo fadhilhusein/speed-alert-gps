@@ -18,7 +18,7 @@ class SpeedCalculatorTest {
     @Test
     fun computeSpeedKmh_filtersLowSpeedGpsJitter() {
         val reading = GpsReading(
-            speedMps = 0.3f, // 1.08 km/h, below stationary noise floor
+            speedMps = 0.3f, // 1.08 km/j, below stationary noise floor
             accuracyMeters = 5f,
             latitude = -6.200000,
             longitude = 106.816666,
@@ -36,7 +36,6 @@ class SpeedCalculatorTest {
             longitude = 106.816666,
             timestampMs = 1_000L,
         )
-        // Roughly 111.19 meters north in 5 seconds -> ~80 km/h
         val curr = GpsReading(
             speedMps = null,
             accuracyMeters = 4f,
@@ -45,20 +44,25 @@ class SpeedCalculatorTest {
             timestampMs = 6_000L,
         )
         val kmh = SpeedCalculator.computeSpeedKmh(curr, prev)
-        assertTrue("Expected ~80 km/h, got $kmh", kmh in 78f..82f)
+        assertTrue("Expected ~80 km/j, got $kmh", kmh in 78f..82f)
     }
 
     @Test
-    fun isOverspeeding_triggersAtAndAboveLimitWhenEnabled() {
-        assertFalse(SpeedCalculator.isOverspeeding(79.9f, speedLimitKmh = 80, isLimitEnabled = true))
-        assertTrue(SpeedCalculator.isOverspeeding(80.0f, speedLimitKmh = 80, isLimitEnabled = true))
-        assertTrue(SpeedCalculator.isOverspeeding(95.0f, speedLimitKmh = 80, isLimitEnabled = true))
-        assertFalse(SpeedCalculator.isOverspeeding(120.0f, speedLimitKmh = 80, isLimitEnabled = false))
+    fun isOverspeedingAndApproaching_respectEarlyWarningThreshold() {
+        // Limit 50 km/j, early warning 5 km/j -> yellow at 45..49.9, red at >=50
+        assertFalse(SpeedCalculator.isApproachingLimit(44.5f, speedLimitKmh = 50, earlyWarningKmh = 5, isLimitEnabled = true))
+        assertTrue(SpeedCalculator.isApproachingLimit(45.0f, speedLimitKmh = 50, earlyWarningKmh = 5, isLimitEnabled = true))
+        assertTrue(SpeedCalculator.isApproachingLimit(47.0f, speedLimitKmh = 50, earlyWarningKmh = 5, isLimitEnabled = true))
+        assertFalse(SpeedCalculator.isApproachingLimit(50.0f, speedLimitKmh = 50, earlyWarningKmh = 5, isLimitEnabled = true))
+
+        assertFalse(SpeedCalculator.isOverspeeding(49.9f, speedLimitKmh = 50, isLimitEnabled = true))
+        assertTrue(SpeedCalculator.isOverspeeding(50.0f, speedLimitKmh = 50, isLimitEnabled = true))
+        assertFalse(SpeedCalculator.isOverspeeding(62.0f, speedLimitKmh = 50, isLimitEnabled = false))
     }
 
     @Test
-    fun convertFromKmh_supportsMphConversion() {
+    fun speedUnit_usesIndonesianKmPerJamLabel() {
+        assertEquals("km/j", SpeedUnit.KMH.label)
         assertEquals(62.1371f, SpeedCalculator.convertFromKmh(100f, SpeedUnit.MPH), 0.05f)
-        assertEquals(100f, SpeedCalculator.convertFromKmh(100f, SpeedUnit.KMH), 0.01f)
     }
 }

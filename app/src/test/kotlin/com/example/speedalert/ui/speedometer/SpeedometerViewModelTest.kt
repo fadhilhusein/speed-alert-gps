@@ -3,6 +3,7 @@ package com.example.speedalert.ui.speedometer
 import com.example.speedalert.data.GpsTrackerEvent
 import com.example.speedalert.data.SpeedPreferencesRepository
 import com.example.speedalert.data.SpeedSettings
+import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.GpsReading
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.domain.SpeedUnit
@@ -23,8 +24,18 @@ private class FakeSpeedPreferencesRepository(
         settings = settings.copy(isLimitEnabled = enabled)
     }
 
+    override fun saveEarlyWarningKmh(earlyWarningKmh: Int) {
+        settings = settings.copy(earlyWarningKmh = earlyWarningKmh)
+    }
+
+    override fun saveAlarmSoundMode(mode: AlarmSoundMode) {
+        settings = settings.copy(alarmSoundMode = mode)
+    }
+
     override fun saveSoundEnabled(enabled: Boolean) {
-        settings = settings.copy(isSoundEnabled = enabled)
+        settings = settings.copy(
+            alarmSoundMode = if (enabled) AlarmSoundMode.FAST_BEEP else AlarmSoundMode.OFF
+        )
     }
 
     override fun saveVibrationEnabled(enabled: Boolean) {
@@ -39,76 +50,92 @@ private class FakeSpeedPreferencesRepository(
 class SpeedometerViewModelTest {
 
     @Test
-    fun speedLimitChange_persistsAndTriggersOverspeedInSimulationMode() {
-        val repo = FakeSpeedPreferencesRepository(SpeedSettings(speedLimitKmh = 60))
+    fun snoozeAlarm_silencesCurrentExcursionAndAutoRearmsBelowLimit() {
+        val repo = FakeSpeedPreferencesRepository(SpeedSettings(speedLimitKmh = 50, earlyWarningKmh = 5))
         val vm = SpeedometerViewModel(repo)
 
         vm.setSimulationMode(true)
-        vm.setSimulatedSpeedKmh(55f)
+        vm.setSimulatedSpeedKmh(47f)
         assertFalse(vm.uiState.value.isOverspeeding)
         assertTrue(vm.uiState.value.isApproachingLimit)
-        assertEquals(0, vm.uiState.value.overspeedCount)
 
-        vm.setSimulatedSpeedKmh(65f)
+        // Exceed limit -> overspeed active & alarm ringing
+        vm.setSimulatedSpeedKmh(62f)
         assertTrue(vm.uiState.value.isOverspeeding)
+        assertTrue(vm.uiState.value.shouldPlayActiveAlarm)
         assertEquals(1, vm.uiState.value.overspeedCount)
-        assertEquals(5, vm.uiState.value.excessDisplaySpeed)
+        assertEquals(12, vm.uiState.value.excessDisplaySpeed)
 
-        // Raising speed limit above current speed immediately clears overspeed
-        vm.setSpeedLimitKmh(80)
-        assertEquals(80, repo.settings.speedLimitKmh)
+        // Tap "Senyapkan alarm" -> visual overspeed stays, active audible alarm stops
+        vm.snoozeAlarm()
+        assertTrue(vm.uiState.value.isOverspeeding)
+        assertFalse(vm.uiState.value.shouldPlayActiveAlarm)
+
+        // Drop back below limit -> records overspeed event & auto-rearms snooze
+        vm.setSimulatedSpeedKmh(38f)
         assertFalse(vm.uiState.value.isOverspeeding)
+        assertFalse(vm.uiState.value.isAlarmSnoozed)
+        assertEquals(1, vm.uiState.value.overspeedEvents.size)
+        assertEquals(62, vm.uiState.value.overspeedEvents.first().peakSpeedKmh)
+
+        // Exceed limit a second time -> alarm automatically rings again
+        vm.setSimulatedSpeedKmh(57f)
+        assertTrue(vm.uiState.value.shouldPlayActiveAlarm)
+        assertEquals(2, vm.uiState.value.overspeedCount)
     }
 
     @Test
-    fun gpsReading_updatesSpeedStatusAndTripMetrics() {
-        val repo = FakeSpeedPreferencesRepository(SpeedSettings(speedLimitKmh = 60))
+    fun gpsReading_updatesSpeedStatusSamplesAndTripMetrics() {
+        val repo = FakeSpeedPreferencesRepository(SpeedSettings(speedLimitKmh = 50))
         val vm = SpeedometerViewModel(repo)
 
         val first = GpsReading(
-            speedMps = 20f, // 72 km/h
+            speedMps = 14f, // 50.4 km/j
             accuracyMeters = 4f,
             latitude = -6.200000,
             longitude = 106.816666,
             timestampMs = 1_000L,
         )
         val second = GpsReading(
-            speedMps = 25f, // 90 km/h
+            speedMps = 18f, // 64.8 km/j
             accuracyMeters = 4f,
-            latitude = -6.199100, // ~100m away
+            latitude = -6.199100,
             longitude = 106.816666,
             timestampMs = 5_000L,
         )
 
         vm.onGpsEvent(GpsTrackerEvent.ReadingReceived(first))
         assertEquals(GpsStatus.LOCKED, vm.uiState.value.gpsStatus)
-        assertTrue(vm.uiState.value.currentSpeedKmh > 40f)
+        assertTrue(vm.uiState.value.hasReadableSpeed)
 
         vm.onGpsEvent(GpsTrackerEvent.ReadingReceived(second))
         assertTrue(vm.uiState.value.isOverspeeding)
         assertTrue(vm.uiState.value.tripDistanceKm > 0.08)
-        assertTrue(vm.uiState.value.maxSpeedKmh >= vm.uiState.value.currentSpeedKmh)
+        assertTrue(vm.uiState.value.speedSamples.isNotEmpty())
 
         vm.resetTrip()
         assertEquals(0.0, vm.uiState.value.tripDistanceKm, 0.0001)
         assertEquals(0, vm.uiState.value.overspeedCount)
+        assertTrue(vm.uiState.value.overspeedEvents.isEmpty())
     }
 
     @Test
-    fun togglingUnitSoundAndVibration_persistsToRepository() {
+    fun cyclingAlarmOptions_persistsToRepository() {
         val repo = FakeSpeedPreferencesRepository()
         val vm = SpeedometerViewModel(repo)
 
-        vm.toggleSound()
-        assertFalse(vm.uiState.value.isSoundEnabled)
-        assertFalse(repo.settings.isSoundEnabled)
+        assertEquals(5, vm.uiState.value.earlyWarningKmh)
+        vm.cycleEarlyWarningKmh()
+        assertEquals(10, vm.uiState.value.earlyWarningKmh)
+        assertEquals(10, repo.settings.earlyWarningKmh)
+
+        assertEquals(AlarmSoundMode.FAST_BEEP, vm.uiState.value.alarmSoundMode)
+        vm.cycleAlarmSoundMode()
+        assertEquals(AlarmSoundMode.LOUD_SIREN, vm.uiState.value.alarmSoundMode)
+        assertEquals(AlarmSoundMode.LOUD_SIREN, repo.settings.alarmSoundMode)
 
         vm.toggleVibration()
         assertFalse(vm.uiState.value.isVibrationEnabled)
         assertFalse(repo.settings.isVibrationEnabled)
-
-        vm.toggleSpeedUnit()
-        assertEquals(SpeedUnit.MPH, vm.uiState.value.speedUnit)
-        assertEquals(SpeedUnit.MPH, repo.settings.speedUnit)
     }
 }

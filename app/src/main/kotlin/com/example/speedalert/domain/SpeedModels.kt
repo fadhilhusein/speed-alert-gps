@@ -6,8 +6,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 enum class SpeedUnit(val label: String, val distanceLabel: String, val kmhFactor: Float) {
-    KMH(label = "km/h", distanceLabel = "km", kmhFactor = 1f),
+    KMH(label = "km/j", distanceLabel = "km", kmhFactor = 1f),
     MPH(label = "mph", distanceLabel = "mi", kmhFactor = 0.621371f),
+}
+
+enum class AlarmSoundMode(val label: String) {
+    FAST_BEEP("Bip cepat"),
+    LOUD_SIREN("Sirene tegas"),
+    OFF("Mati"),
 }
 
 enum class GpsStatus {
@@ -24,6 +30,21 @@ data class GpsReading(
     val longitude: Double,
     val timestampMs: Long,
 )
+
+data class SpeedSample(
+    val timestampMs: Long,
+    val speedKmh: Float?,
+)
+
+data class OverspeedEvent(
+    val peakSpeedKmh: Int,
+    val limitKmh: Int,
+    val durationSeconds: Int,
+    val startTimestampMs: Long,
+) {
+    val excessKmh: Int
+        get() = (peakSpeedKmh - limitKmh).coerceAtLeast(0)
+}
 
 object SpeedCalculator {
     const val MPS_TO_KMH = 3.6f
@@ -86,7 +107,6 @@ object SpeedCalculator {
             lat2 = currentReading.latitude,
             lon2 = currentReading.longitude,
         )
-        // Ignore sub-meter GPS drift when stationary and unrealistic teleport jumps
         val minDriftThreshold = ((currentReading.accuracyMeters ?: 5f).coerceAtLeast(3f) * 0.5).coerceAtMost(8.0)
         if (distanceMeters < minDriftThreshold) return 0.0
         val impliedKmh = (distanceMeters / (deltaMs / 1000.0)) * MPS_TO_KMH
@@ -106,6 +126,18 @@ object SpeedCalculator {
         isLimitEnabled: Boolean,
     ): Boolean {
         return isLimitEnabled && speedLimitKmh > 0 && currentSpeedKmh >= speedLimitKmh.toFloat()
+    }
+
+    fun isApproachingLimit(
+        currentSpeedKmh: Float,
+        speedLimitKmh: Int,
+        earlyWarningKmh: Int,
+        isLimitEnabled: Boolean,
+    ): Boolean {
+        if (!isLimitEnabled || speedLimitKmh <= 0 || earlyWarningKmh <= 0) return false
+        if (isOverspeeding(currentSpeedKmh, speedLimitKmh, isLimitEnabled)) return false
+        val threshold = (speedLimitKmh - earlyWarningKmh).coerceAtLeast(1).toFloat()
+        return currentSpeedKmh >= threshold
     }
 
     fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

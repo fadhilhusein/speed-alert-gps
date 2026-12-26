@@ -2,20 +2,27 @@ package com.example.speedalert.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.SpeedUnit
 
 data class SpeedSettings(
-    val speedLimitKmh: Int = 80,
+    val speedLimitKmh: Int = SharedPrefsSpeedRepository.DEFAULT_SPEED_LIMIT_KMH,
     val isLimitEnabled: Boolean = true,
-    val isSoundEnabled: Boolean = true,
+    val earlyWarningKmh: Int = SharedPrefsSpeedRepository.DEFAULT_EARLY_WARNING_KMH,
+    val alarmSoundMode: AlarmSoundMode = AlarmSoundMode.FAST_BEEP,
     val isVibrationEnabled: Boolean = true,
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
-)
+) {
+    val isSoundEnabled: Boolean
+        get() = alarmSoundMode != AlarmSoundMode.OFF
+}
 
 interface SpeedPreferencesRepository {
     fun loadSettings(): SpeedSettings
     fun saveSpeedLimitKmh(limitKmh: Int)
     fun saveLimitEnabled(enabled: Boolean)
+    fun saveEarlyWarningKmh(earlyWarningKmh: Int)
+    fun saveAlarmSoundMode(mode: AlarmSoundMode)
     fun saveSoundEnabled(enabled: Boolean)
     fun saveVibrationEnabled(enabled: Boolean)
     fun saveSpeedUnit(unit: SpeedUnit)
@@ -28,11 +35,22 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
     override fun loadSettings(): SpeedSettings {
         val unitName = prefs.getString(KEY_SPEED_UNIT, SpeedUnit.KMH.name)
         val unit = SpeedUnit.entries.firstOrNull { it.name == unitName } ?: SpeedUnit.KMH
+
+        val savedModeName = prefs.getString(KEY_ALARM_SOUND_MODE, null)
+        val soundMode = if (savedModeName != null) {
+            AlarmSoundMode.entries.firstOrNull { it.name == savedModeName } ?: AlarmSoundMode.FAST_BEEP
+        } else {
+            val legacySound = prefs.getBoolean(KEY_SOUND_ENABLED, true)
+            if (legacySound) AlarmSoundMode.FAST_BEEP else AlarmSoundMode.OFF
+        }
+
         return SpeedSettings(
             speedLimitKmh = prefs.getInt(KEY_SPEED_LIMIT_KMH, DEFAULT_SPEED_LIMIT_KMH)
                 .coerceIn(MIN_SPEED_LIMIT_KMH, MAX_SPEED_LIMIT_KMH),
             isLimitEnabled = prefs.getBoolean(KEY_LIMIT_ENABLED, true),
-            isSoundEnabled = prefs.getBoolean(KEY_SOUND_ENABLED, true),
+            earlyWarningKmh = prefs.getInt(KEY_EARLY_WARNING_KMH, DEFAULT_EARLY_WARNING_KMH)
+                .coerceIn(0, 20),
+            alarmSoundMode = soundMode,
             isVibrationEnabled = prefs.getBoolean(KEY_VIBRATION_ENABLED, true),
             speedUnit = unit,
         )
@@ -48,8 +66,19 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
         prefs.edit().putBoolean(KEY_LIMIT_ENABLED, enabled).apply()
     }
 
+    override fun saveEarlyWarningKmh(earlyWarningKmh: Int) {
+        prefs.edit().putInt(KEY_EARLY_WARNING_KMH, earlyWarningKmh.coerceIn(0, 20)).apply()
+    }
+
+    override fun saveAlarmSoundMode(mode: AlarmSoundMode) {
+        prefs.edit()
+            .putString(KEY_ALARM_SOUND_MODE, mode.name)
+            .putBoolean(KEY_SOUND_ENABLED, mode != AlarmSoundMode.OFF)
+            .apply()
+    }
+
     override fun saveSoundEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+        saveAlarmSoundMode(if (enabled) AlarmSoundMode.FAST_BEEP else AlarmSoundMode.OFF)
     }
 
     override fun saveVibrationEnabled(enabled: Boolean) {
@@ -64,12 +93,15 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
         private const val PREFS_NAME = "speed_alert_prefs"
         private const val KEY_SPEED_LIMIT_KMH = "speed_limit_kmh"
         private const val KEY_LIMIT_ENABLED = "limit_enabled"
+        private const val KEY_EARLY_WARNING_KMH = "early_warning_kmh"
+        private const val KEY_ALARM_SOUND_MODE = "alarm_sound_mode"
         private const val KEY_SOUND_ENABLED = "sound_enabled"
         private const val KEY_VIBRATION_ENABLED = "vibration_enabled"
         private const val KEY_SPEED_UNIT = "speed_unit"
 
-        const val DEFAULT_SPEED_LIMIT_KMH = 80
+        const val DEFAULT_SPEED_LIMIT_KMH = 50
+        const val DEFAULT_EARLY_WARNING_KMH = 5
         const val MIN_SPEED_LIMIT_KMH = 10
-        const val MAX_SPEED_LIMIT_KMH = 200
+        const val MAX_SPEED_LIMIT_KMH = 180
     }
 }

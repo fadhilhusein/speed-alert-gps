@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.example.speedalert.domain.AlarmSoundMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,19 +24,20 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Controls the repeating audible alarm beep and vibration pulses when the vehicle
- * reaches or exceeds the configured speed limit.
+ * Controls repeating audible alarm tones and vibration pulses when the vehicle
+ * reaches or exceeds the configured speed limit (and is not temporarily snoozed).
  */
 class SpeedAlertController(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var alertJob: Job? = null
-    private var activeSound = false
+    private var activeSoundMode: AlarmSoundMode = AlarmSoundMode.FAST_BEEP
     private var activeVibration = false
     private var currentlyOverspeeding = false
 
-    private val alarmPcmBuffer: ShortArray by lazy { generateDualToneWarningPcm() }
+    private val fastBeepPcmBuffer: ShortArray by lazy { generateFastBeepPcm() }
+    private val loudSirenPcmBuffer: ShortArray by lazy { generateLoudSirenPcm() }
 
     private val vibrator: Vibrator? by lazy {
         runCatching {
@@ -52,11 +54,12 @@ class SpeedAlertController(context: Context) {
     @Synchronized
     fun updateAlertState(
         isOverspeeding: Boolean,
-        soundEnabled: Boolean,
+        soundMode: AlarmSoundMode,
         vibrationEnabled: Boolean,
     ) {
+        val soundEnabled = soundMode != AlarmSoundMode.OFF
         val shouldRun = isOverspeeding && (soundEnabled || vibrationEnabled)
-        activeSound = soundEnabled
+        activeSoundMode = soundMode
         activeVibration = vibrationEnabled
 
         if (!shouldRun) {
@@ -78,10 +81,12 @@ class SpeedAlertController(context: Context) {
                 if (activeVibration) {
                     triggerVibrationPulse()
                 }
-                if (activeSound) {
-                    playWarningBeep()
+                val mode = activeSoundMode
+                if (mode != AlarmSoundMode.OFF) {
+                    playWarningBeep(mode)
                 }
-                delay(ALERT_REPEAT_PAUSE_MS)
+                val pauseMs = if (mode == AlarmSoundMode.LOUD_SIREN) 180L else 280L
+                delay(pauseMs)
             }
         }
     }
@@ -108,9 +113,13 @@ class SpeedAlertController(context: Context) {
         }
     }
 
-    private suspend fun playWarningBeep() {
+    private suspend fun playWarningBeep(mode: AlarmSoundMode) {
+        val pcmBuffer = when (mode) {
+            AlarmSoundMode.LOUD_SIREN -> loudSirenPcmBuffer
+            else -> fastBeepPcmBuffer
+        }
         val playedWithAudioTrack = runCatching {
-            val bufferBytes = alarmPcmBuffer.size * 2
+            val bufferBytes = pcmBuffer.size * 2
             val minBuf = AudioTrack.getMinBufferSize(
                 SAMPLE_RATE_HZ,
                 AudioFormat.CHANNEL_OUT_MONO,
@@ -135,10 +144,10 @@ class SpeedAlertController(context: Context) {
                 .build()
 
             try {
-                track.write(alarmPcmBuffer, 0, alarmPcmBuffer.size)
+                track.write(pcmBuffer, 0, pcmBuffer.size)
                 track.play()
-                val durationMs = (alarmPcmBuffer.size * 1000L) / SAMPLE_RATE_HZ
-                delay(durationMs + 25L)
+                val durationMs = (pcmBuffer.size * 1000L) / SAMPLE_RATE_HZ
+                delay(durationMs + 20L)
                 runCatching { track.stop() }
             } finally {
                 runCatching { track.stop() }
@@ -151,7 +160,12 @@ class SpeedAlertController(context: Context) {
             runCatching {
                 val toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 100)
                 try {
-                    toneGenerator.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 300)
+                    val tone = if (mode == AlarmSoundMode.LOUD_SIREN) {
+                        ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK
+                    } else {
+                        ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD
+                    }
+                    toneGenerator.startTone(tone, 300)
                     delay(320L)
                 } finally {
                     runCatching { toneGenerator.stopTone() }
@@ -161,24 +175,28 @@ class SpeedAlertController(context: Context) {
         }
     }
 
-    /**
-     * Synthesizes a crisp dual-tone automotive warning beep (1180 Hz followed by 1580 Hz)
-     * with smooth attack/release envelopes to eliminate audio pops.
-     */
-    private fun generateDualToneWarningPcm(): ShortArray {
-        val beepSamples = (SAMPLE_RATE_HZ * 0.13).toInt()
-        val gapSamples = (SAMPLE_RATE_HZ * 0.06).toInt()
-        val totalSamples = beepSamples * 2 + gapSamples
-        val pcm = ShortArray(totalSamples)
+    private fun generateFastBeepPcm(): ShortArray {
+        val beepSamples = (SAMPLE_RATE_HZ * 0.11).toInt()
+        val gapSamples = (SAMPLE_RATE_HZ * 0.05).toInt()
+        val pcm = ShortArray(beepSamples * 2 + gapSamples)
+        writeToneSegment(pcm, offset = 0, length = beepSamples, freqHz = 1220.0)
+        writeToneSegment(pcm, offset = beepSamples + gapSamples, length = beepSamples, freqHz = 1620.0)
+        return pcm
+    }
 
-        writeToneSegment(pcm, offset = 0, length = beepSamples, freqHz = 1180.0)
-        writeToneSegment(pcm, offset = beepSamples + gapSamples, length = beepSamples, freqHz = 1580.0)
+    private fun generateLoudSirenPcm(): ShortArray {
+        val seg = (SAMPLE_RATE_HZ * 0.14).toInt()
+        val gap = (SAMPLE_RATE_HZ * 0.03).toInt()
+        val pcm = ShortArray(seg * 3 + gap * 2)
+        writeToneSegment(pcm, offset = 0, length = seg, freqHz = 980.0)
+        writeToneSegment(pcm, offset = seg + gap, length = seg, freqHz = 1480.0)
+        writeToneSegment(pcm, offset = (seg + gap) * 2, length = seg, freqHz = 1760.0)
         return pcm
     }
 
     private fun writeToneSegment(pcm: ShortArray, offset: Int, length: Int, freqHz: Double) {
         val fadeSamples = min(length / 6, (SAMPLE_RATE_HZ * 0.012).toInt()).coerceAtLeast(1)
-        val amplitude = 0.85 * Short.MAX_VALUE
+        val amplitude = 0.88 * Short.MAX_VALUE
         for (i in 0 until length) {
             val env = when {
                 i < fadeSamples -> i.toDouble() / fadeSamples
@@ -186,14 +204,12 @@ class SpeedAlertController(context: Context) {
                 else -> 1.0
             }
             val angle = 2.0 * PI * freqHz * i / SAMPLE_RATE_HZ
-            // Blend fundamental with slight 2nd harmonic for high-clarity cockpit beep
-            val sample = (sin(angle) * 0.8 + sin(angle * 2.0) * 0.2) * amplitude * env
+            val sample = (sin(angle) * 0.78 + sin(angle * 2.0) * 0.22) * amplitude * env
             pcm[offset + i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
     }
 
     companion object {
         private const val SAMPLE_RATE_HZ = 22_050
-        private const val ALERT_REPEAT_PAUSE_MS = 320L
     }
 }
