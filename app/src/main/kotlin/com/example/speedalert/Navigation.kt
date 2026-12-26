@@ -1,0 +1,23 @@
+package com.example.speedalert
+
+import androidx.compose.runtime.Composable
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.example.speedalert.ui.speedometer.SpeedometerRoute
+
+@Composable
+fun MainNavigation() {
+  val backStack = rememberNavBackStack(Main)
+
+  NavDisplay(
+    backStack = backStack,
+    onBack = { backStack.removeLastOrNull() },
+    entryProvider =
+      entryProvider {
+        entry<Main> {
+          SpeedometerRoute()
+        }
+      },
+  )
+}
