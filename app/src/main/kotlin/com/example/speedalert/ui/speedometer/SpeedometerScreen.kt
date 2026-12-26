@@ -11,8 +11,10 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -23,47 +25,46 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.GpsFixed
-import androidx.compose.material.icons.rounded.GpsNotFixed
-import androidx.compose.material.icons.rounded.GpsOff
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.GpsOff
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SatelliteAlt
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -74,13 +75,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -94,7 +100,10 @@ import com.example.speedalert.data.GpsSpeedTracker
 import com.example.speedalert.data.SharedPrefsSpeedRepository
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.domain.SpeedCalculator
-import com.example.speedalert.domain.SpeedUnit
+import com.example.speedalert.ui.theme.CockpitColors
+import com.example.speedalert.ui.theme.InstrumentSansFontFamily
+import com.example.speedalert.ui.theme.JostFontFamily
+import com.example.speedalert.ui.theme.SplineSansMonoFontFamily
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -128,7 +137,6 @@ fun SpeedometerRoute() {
         )
     }
 
-    // Request permission automatically once on launch if not yet granted
     LaunchedEffect(Unit) {
         val granted = context.hasLocationPermission()
         hasPermission = granted
@@ -146,7 +154,6 @@ fun SpeedometerRoute() {
         }
     }
 
-    // Keep screen awake while driving on the speedometer screen
     DisposableEffect(context) {
         val window = context.findActivity()?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -155,7 +162,6 @@ fun SpeedometerRoute() {
         }
     }
 
-    // Track foreground lifecycle for GPS status refresh and clean audio pause
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -184,7 +190,6 @@ fun SpeedometerRoute() {
         }
     }
 
-    // Observe GPS updates while permission is granted and app is in foreground
     LaunchedEffect(hasPermission, isForeground) {
         if (hasPermission && isForeground) {
             gpsTracker.observeGpsUpdates().collect { event ->
@@ -193,7 +198,6 @@ fun SpeedometerRoute() {
         }
     }
 
-    // Trigger/stop audible alarm & vibration whenever overspeed state changes
     LaunchedEffect(
         uiState.isOverspeeding,
         uiState.isSoundEnabled,
@@ -228,7 +232,12 @@ fun SpeedometerRoute() {
         onToggleSound = viewModel::toggleSound,
         onToggleVibration = viewModel::toggleVibration,
         onToggleUnit = viewModel::toggleSpeedUnit,
-        onToggleSimulation = viewModel::setSimulationMode,
+        onToggleSimulation = { enabled ->
+            viewModel.setSimulationMode(enabled)
+            if (enabled && uiState.simulatedSpeedKmh == 0f) {
+                viewModel.setSimulatedSpeedKmh(64f)
+            }
+        },
         onSimulatedSpeedChange = viewModel::setSimulatedSpeedKmh,
         onResetTrip = viewModel::resetTrip,
     )
@@ -249,124 +258,177 @@ fun SpeedometerScreen(
     onSimulatedSpeedChange: (Float) -> Unit,
     onResetTrip: () -> Unit,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "overspeedFlash")
+    val infiniteTransition = rememberInfiniteTransition(label = "overspeedPulse")
     val flashPhase by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 420, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "redFlashPhase",
+        label = "crimsonFlashPhase",
     )
 
     val backgroundBrush = if (uiState.isOverspeeding) {
-        val topFlash = lerp(Color(0xFF7F0000), Color(0xFFFF1744), flashPhase)
-        val bottomFlash = lerp(Color(0xFFB71C1C), Color(0xFFD50000), flashPhase)
+        val topFlash = lerp(CockpitColors.CrimsonStart, CockpitColors.CrimsonVivid, flashPhase)
+        val bottomFlash = lerp(CockpitColors.CrimsonEnd, CockpitColors.Error, flashPhase)
         Brush.verticalGradient(colors = listOf(topFlash, bottomFlash))
     } else {
-        Brush.verticalGradient(
-            colors = listOf(Color(0xFF090D16), Color(0xFF101827), Color(0xFF0A0F1A))
-        )
+        Brush.verticalGradient(colors = listOf(CockpitColors.Background, CockpitColors.Background))
     }
 
-    val cardColor = if (uiState.isOverspeeding) {
-        Color(0xFF3A040A).copy(alpha = 0.72f)
-    } else {
-        Color(0xFF151E30)
-    }
-    val cardBorderColor = if (uiState.isOverspeeding) {
-        Color(0xFFFFCDD2).copy(alpha = 0.45f)
-    } else {
-        Color(0xFF25324B)
-    }
-
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundBrush)
             .safeDrawingPadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // Top bar: GPS status pill + sound & vibration toggles
-            TopStatusRow(
+        val isLandscape = maxWidth > maxHeight
+
+        if (isLandscape) {
+            LandscapeCockpitLayout(
                 uiState = uiState,
+                onRequestPermission = onRequestPermission,
+                onOpenLocationSettings = onOpenLocationSettings,
+                onSpeedLimitChange = onSpeedLimitChange,
+                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                onLimitEnabledChange = onLimitEnabledChange,
                 onToggleSound = onToggleSound,
                 onToggleVibration = onToggleVibration,
+                onToggleUnit = onToggleUnit,
+                onToggleSimulation = onToggleSimulation,
+                onSimulatedSpeedChange = onSimulatedSpeedChange,
+                onResetTrip = onResetTrip,
+            )
+        } else {
+            PortraitCockpitLayout(
+                uiState = uiState,
+                isCompactHeight = maxHeight < 700.dp,
+                onRequestPermission = onRequestPermission,
+                onOpenLocationSettings = onOpenLocationSettings,
+                onSpeedLimitChange = onSpeedLimitChange,
+                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                onLimitEnabledChange = onLimitEnabledChange,
+                onToggleSound = onToggleSound,
+                onToggleVibration = onToggleVibration,
+                onToggleUnit = onToggleUnit,
+                onToggleSimulation = onToggleSimulation,
+                onSimulatedSpeedChange = onSimulatedSpeedChange,
+                onResetTrip = onResetTrip,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PortraitCockpitLayout(
+    uiState: SpeedometerUiState,
+    isCompactHeight: Boolean,
+    onRequestPermission: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+    onSpeedLimitChange: (Int) -> Unit,
+    onSpeedLimitAdjust: (Int) -> Unit,
+    onLimitEnabledChange: (Boolean) -> Unit,
+    onToggleSound: () -> Unit,
+    onToggleVibration: () -> Unit,
+    onToggleUnit: () -> Unit,
+    onToggleSimulation: (Boolean) -> Unit,
+    onSimulatedSpeedChange: (Float) -> Unit,
+    onResetTrip: () -> Unit,
+) {
+    val isOverspeed = uiState.isOverspeeding
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .let { if (isCompactHeight || uiState.isSimulationMode) it.verticalScroll(rememberScrollState()) else it }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isOverspeed) 10.dp else 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // 1. Top Status Bar (GPS pill + Sound, Vibration, Simulation icon buttons)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GpsStatusPill(
+                uiState = uiState,
+                compact = false,
+                onClick = when {
+                    !uiState.isSimulationMode && uiState.gpsStatus == GpsStatus.NO_PERMISSION -> onRequestPermission
+                    !uiState.isSimulationMode && uiState.gpsStatus == GpsStatus.GPS_DISABLED -> onOpenLocationSettings
+                    else -> null
+                },
             )
 
-            // Prominent flashing overspeed alert banner
-            AnimatedVisibility(
-                visible = uiState.isOverspeeding,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFFFEB3B),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Warning,
-                            contentDescription = "Peringatan Kecepatan",
-                            tint = Color(0xFF7F0000),
-                            modifier = Modifier.size(26.dp),
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "MELEBIHI BATAS KECEPATAN!",
-                                color = Color(0xFF7F0000),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.6.sp,
-                            )
-                            Text(
-                                text = if (uiState.excessDisplaySpeed > 0) {
-                                    "Kurangi kecepatan (+${uiState.excessDisplaySpeed} ${uiState.speedUnit.label} di atas batas)"
-                                } else {
-                                    "Kecepatan mencapai batas ${uiState.displaySpeedLimit} ${uiState.speedUnit.label}"
-                                },
-                                color = Color(0xFF4A0000),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Permission or GPS disabled banner
-            if (!uiState.isSimulationMode && uiState.gpsStatus == GpsStatus.NO_PERMISSION) {
-                ActionNoticeCard(
-                    title = "Izin Lokasi GPS Diperlukan",
-                    subtitle = "Aktifkan izin lokasi agar speedometer dapat membaca kecepatan kendaraan secara live.",
-                    buttonText = "Izinkan Akses GPS",
-                    onClick = onRequestPermission,
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CockpitIconButton(
+                    icon = if (uiState.isSoundEnabled) {
+                        Icons.AutoMirrored.Rounded.VolumeUp
+                    } else {
+                        Icons.AutoMirrored.Rounded.VolumeOff
+                    },
+                    contentDescription = if (uiState.isSoundEnabled) "Matikan suara peringatan" else "Aktifkan suara peringatan",
+                    active = uiState.isSoundEnabled,
+                    isOverspeed = isOverspeed,
+                    onClick = onToggleSound,
                 )
-            } else if (!uiState.isSimulationMode && uiState.gpsStatus == GpsStatus.GPS_DISABLED) {
-                ActionNoticeCard(
-                    title = "GPS Belum Aktif",
-                    subtitle = "Nyalakan layanan Lokasi / GPS di pengaturan HP untuk mulai mengukur kecepatan.",
-                    buttonText = "Buka Pengaturan GPS",
-                    onClick = onOpenLocationSettings,
+                CockpitIconButton(
+                    icon = Icons.Rounded.Vibration,
+                    contentDescription = if (uiState.isVibrationEnabled) "Matikan getar" else "Aktifkan getar",
+                    active = uiState.isVibrationEnabled,
+                    isOverspeed = isOverspeed,
+                    onClick = onToggleVibration,
+                )
+                CockpitIconButton(
+                    icon = Icons.Rounded.Science,
+                    contentDescription = if (uiState.isSimulationMode) "Keluar dari mode simulasi" else "Aktifkan mode simulasi",
+                    active = uiState.isSimulationMode,
+                    isOverspeed = isOverspeed,
+                    highlightSolidWhenActive = true,
+                    onClick = { onToggleSimulation(!uiState.isSimulationMode) },
                 )
             }
+        }
 
-            // Main radial speedometer gauge
+        // 2. Overspeed Emergency Yellow Banner
+        AnimatedVisibility(
+            visible = isOverspeed,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            OverspeedBannerPortrait(uiState = uiState)
+        }
+
+        // Permission or GPS-off action notice (only when not in simulation mode)
+        if (!uiState.isSimulationMode && (uiState.gpsStatus == GpsStatus.NO_PERMISSION || uiState.gpsStatus == GpsStatus.GPS_DISABLED)) {
+            GpsActionNotice(
+                isNoPermission = uiState.gpsStatus == GpsStatus.NO_PERMISSION,
+                onAction = if (uiState.gpsStatus == GpsStatus.NO_PERMISSION) onRequestPermission else onOpenLocationSettings,
+            )
+        }
+
+        // Optional Simulation Test Strip (toggled from top-right Science button)
+        AnimatedVisibility(
+            visible = uiState.isSimulationMode,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            SimulationControlStrip(
+                uiState = uiState,
+                compact = false,
+                onSimulatedSpeedChange = onSimulatedSpeedChange,
+            )
+        }
+
+        // 3. Hero Centerpiece: 240-Degree Radial Speedometer Gauge
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .let { if (!isCompactHeight && !uiState.isSimulationMode) it.weight(1f) else it.padding(vertical = 4.dp) },
+            contentAlignment = Alignment.Center,
+        ) {
             SpeedometerGauge(
                 speedKmh = uiState.activeSpeedKmh,
                 displaySpeed = uiState.displaySpeed,
@@ -374,149 +436,396 @@ fun SpeedometerScreen(
                 displaySpeedLimit = uiState.displaySpeedLimit,
                 unit = uiState.speedUnit,
                 isLimitEnabled = uiState.isLimitEnabled,
-                isOverspeeding = uiState.isOverspeeding,
+                isOverspeeding = isOverspeed,
                 isApproachingLimit = uiState.isApproachingLimit,
+                showInnerDashedRing = false,
+                compact = isOverspeed || isCompactHeight,
                 onUnitClick = onToggleUnit,
+                modifier = Modifier.widthIn(max = if (isOverspeed) 316.dp else 336.dp),
             )
+        }
 
-            // Trip telemetry metrics row
-            TripMetricsCard(
+        // 4. Bottom Controls Stack: Telemetry Strip + Speed Limit Panel
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (isOverspeed) 10.dp else 12.dp),
+        ) {
+            PortraitTelemetryCard(
                 uiState = uiState,
-                cardColor = cardColor,
-                borderColor = cardBorderColor,
                 onResetTrip = onResetTrip,
             )
 
-            // Speed limit configuration card
             SpeedLimitControlCard(
                 uiState = uiState,
-                cardColor = cardColor,
-                borderColor = cardBorderColor,
+                compact = false,
                 onLimitEnabledChange = onLimitEnabledChange,
                 onSpeedLimitChange = onSpeedLimitChange,
                 onSpeedLimitAdjust = onSpeedLimitAdjust,
             )
-
-            // Simulation mode card for indoor / quick testing
-            SimulationControlCard(
-                uiState = uiState,
-                cardColor = cardColor,
-                borderColor = cardBorderColor,
-                onToggleSimulation = onToggleSimulation,
-                onSimulatedSpeedChange = onSimulatedSpeedChange,
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
 
 @Composable
-private fun TopStatusRow(
+private fun LandscapeCockpitLayout(
     uiState: SpeedometerUiState,
+    onRequestPermission: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+    onSpeedLimitChange: (Int) -> Unit,
+    onSpeedLimitAdjust: (Int) -> Unit,
+    onLimitEnabledChange: (Boolean) -> Unit,
     onToggleSound: () -> Unit,
     onToggleVibration: () -> Unit,
+    onToggleUnit: () -> Unit,
+    onToggleSimulation: (Boolean) -> Unit,
+    onSimulatedSpeedChange: (Float) -> Unit,
+    onResetTrip: () -> Unit,
 ) {
-    val (statusText, statusColor, statusIcon) = when {
+    val isOverspeed = uiState.isOverspeeding
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Full-Width Yellow Overspeed Banner across top (matching SpeedometerOverspeedLandscape.html)
+        AnimatedVisibility(
+            visible = isOverspeed,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            OverspeedBannerLandscape(uiState = uiState)
+        }
+
+        // Asymmetric 2-Column Landscape Cockpit: Left 52% | Right 48%
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // LEFT COLUMN (~52%): GPS Status Pill + Full-Height Radial Gauge (+ optional compact simulation bar)
+            Column(
+                modifier = Modifier
+                    .weight(0.52f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GpsStatusPill(
+                        uiState = uiState,
+                        compact = true,
+                        onClick = when {
+                            !uiState.isSimulationMode && uiState.gpsStatus == GpsStatus.NO_PERMISSION -> onRequestPermission
+                            !uiState.isSimulationMode && uiState.gpsStatus == GpsStatus.GPS_DISABLED -> onOpenLocationSettings
+                            else -> null
+                        },
+                    )
+                    if (!uiState.isSimulationMode && (uiState.gpsStatus == GpsStatus.NO_PERMISSION || uiState.gpsStatus == GpsStatus.GPS_DISABLED)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = CockpitColors.Primary,
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    onClick = if (uiState.gpsStatus == GpsStatus.NO_PERMISSION) onRequestPermission else onOpenLocationSettings,
+                                ),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            ) {
+                                Text(
+                                    text = if (uiState.gpsStatus == GpsStatus.NO_PERMISSION) "Izinkan GPS" else "Aktifkan GPS",
+                                    fontFamily = InstrumentSansFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = CockpitColors.OnPrimary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SpeedometerGauge(
+                        speedKmh = uiState.activeSpeedKmh,
+                        displaySpeed = uiState.displaySpeed,
+                        speedLimitKmh = uiState.speedLimitKmh,
+                        displaySpeedLimit = uiState.displaySpeedLimit,
+                        unit = uiState.speedUnit,
+                        isLimitEnabled = uiState.isLimitEnabled,
+                        isOverspeeding = isOverspeed,
+                        isApproachingLimit = uiState.isApproachingLimit,
+                        showInnerDashedRing = true,
+                        compact = true,
+                        onUnitClick = onToggleUnit,
+                        modifier = Modifier.fillMaxHeight(0.96f),
+                    )
+                }
+
+                AnimatedVisibility(visible = uiState.isSimulationMode) {
+                    SimulationControlStrip(
+                        uiState = uiState,
+                        compact = true,
+                        onSimulatedSpeedChange = onSimulatedSpeedChange,
+                    )
+                }
+            }
+
+            // RIGHT COLUMN (~48%): Top-right 4 Icon Buttons + Compact Telemetry + Batas Kecepatan Card
+            Column(
+                modifier = Modifier
+                    .weight(0.48f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                // Top-Right Icon Buttons (Sound, Vibration, Simulation, Reset)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CockpitIconButton(
+                            icon = if (uiState.isSoundEnabled) {
+                                Icons.AutoMirrored.Rounded.VolumeUp
+                            } else {
+                                Icons.AutoMirrored.Rounded.VolumeOff
+                            },
+                            contentDescription = "Suara peringatan",
+                            active = uiState.isSoundEnabled,
+                            isOverspeed = isOverspeed,
+                            size = 44.dp,
+                            onClick = onToggleSound,
+                        )
+                        CockpitIconButton(
+                            icon = Icons.Rounded.Vibration,
+                            contentDescription = "Getar peringatan",
+                            active = uiState.isVibrationEnabled,
+                            isOverspeed = isOverspeed,
+                            size = 44.dp,
+                            onClick = onToggleVibration,
+                        )
+                        CockpitIconButton(
+                            icon = Icons.Rounded.Science,
+                            contentDescription = "Mode simulasi",
+                            active = uiState.isSimulationMode,
+                            isOverspeed = isOverspeed,
+                            highlightSolidWhenActive = true,
+                            size = 44.dp,
+                            onClick = { onToggleSimulation(!uiState.isSimulationMode) },
+                        )
+                        CockpitIconButton(
+                            icon = Icons.Rounded.RestartAlt,
+                            contentDescription = "Reset telemetri perjalanan",
+                            active = false,
+                            isOverspeed = isOverspeed,
+                            size = 44.dp,
+                            onClick = onResetTrip,
+                        )
+                    }
+                }
+
+                // Middle Compact 3-Column Telemetry Card
+                LandscapeTelemetryCard(uiState = uiState)
+
+                // Bottom Speed Limit Control Card
+                SpeedLimitControlCard(
+                    uiState = uiState,
+                    compact = true,
+                    onLimitEnabledChange = onLimitEnabledChange,
+                    onSpeedLimitChange = onSpeedLimitChange,
+                    onSpeedLimitAdjust = onSpeedLimitAdjust,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GpsStatusPill(
+    uiState: SpeedometerUiState,
+    compact: Boolean,
+    onClick: (() -> Unit)?,
+) {
+    val isOverspeed = uiState.isOverspeeding
+    val (label, icon, iconTint) = when {
         uiState.isSimulationMode -> Triple(
-            "Mode Simulasi Aktif",
-            Color(0xFFC084FC),
+            "Mode Simulasi",
             Icons.Rounded.Science,
+            if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.Primary,
         )
 
         uiState.gpsStatus == GpsStatus.LOCKED -> {
-            val accText = uiState.gpsAccuracyMeters?.let { " • ±${it.roundToInt()}m" } ?: ""
-            Triple("GPS Aktif$accText", Color(0xFF34D399), Icons.Rounded.GpsFixed)
+            val acc = uiState.gpsAccuracyMeters?.let { " • ±${it.roundToInt()}m" } ?: ""
+            Triple("GPS Aktif$acc", Icons.Rounded.SatelliteAlt, CockpitColors.SignalGreen)
         }
 
         uiState.gpsStatus == GpsStatus.SEARCHING -> Triple(
-            "Mencari Sinyal GPS...",
-            Color(0xFFFBBF24),
-            Icons.Rounded.GpsNotFixed,
+            "Mencari GPS...",
+            Icons.Rounded.SatelliteAlt,
+            CockpitColors.Secondary,
         )
 
         uiState.gpsStatus == GpsStatus.GPS_DISABLED -> Triple(
             "GPS Nonaktif",
-            Color(0xFFF87171),
             Icons.Rounded.GpsOff,
+            CockpitColors.CrimsonVivid,
         )
 
         else -> Triple(
-            "Menunggu Izin GPS",
-            Color(0xFF94A3B8),
+            "Izin GPS",
             Icons.Rounded.GpsOff,
+            CockpitColors.OnSurfaceVariant,
         )
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+    val surfaceColor = if (isOverspeed) {
+        CockpitColors.ErrorContainer.copy(alpha = 0.80f)
+    } else {
+        CockpitColors.Surface
+    }
+    val borderColor = if (isOverspeed) {
+        CockpitColors.OnCrimson.copy(alpha = 0.25f)
+    } else {
+        CockpitColors.Outline
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = surfaceColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .height(if (compact) 34.dp else 48.dp)
+            .clip(CircleShape)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
     ) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = if (uiState.isOverspeeding) Color.Black.copy(alpha = 0.35f) else Color(0xFF151E30),
-            border = BorderStroke(
-                1.dp,
-                if (uiState.isOverspeeding) Color.White.copy(alpha = 0.35f) else statusColor.copy(alpha = 0.4f),
-            ),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Icon(
-                    imageVector = statusIcon,
-                    contentDescription = null,
-                    tint = if (uiState.isOverspeeding) Color.White else statusColor,
-                    modifier = Modifier.size(16.dp),
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = label,
+                fontFamily = InstrumentSansFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.OnSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CockpitIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    isOverspeed: Boolean,
+    highlightSolidWhenActive: Boolean = false,
+    size: Dp = 48.dp,
+    onClick: () -> Unit,
+) {
+    val bgColor = when {
+        highlightSolidWhenActive && active && isOverspeed -> CockpitColors.AlertYellow
+        highlightSolidWhenActive && active -> CockpitColors.Primary
+        isOverspeed -> CockpitColors.ErrorContainer.copy(alpha = 0.80f)
+        else -> CockpitColors.Surface
+    }
+    val borderColor = when {
+        highlightSolidWhenActive && active && isOverspeed -> CockpitColors.ErrorContainer
+        highlightSolidWhenActive && active -> CockpitColors.Primary
+        isOverspeed -> CockpitColors.OnCrimson.copy(alpha = 0.25f)
+        else -> CockpitColors.Outline
+    }
+    val tintColor = when {
+        highlightSolidWhenActive && active && isOverspeed -> CockpitColors.OnAlertYellow
+        highlightSolidWhenActive && active -> CockpitColors.OnPrimary
+        isOverspeed && active -> CockpitColors.AlertYellow
+        isOverspeed -> CockpitColors.OnCrimson.copy(alpha = 0.72f)
+        active -> CockpitColors.Primary
+        else -> CockpitColors.OnSurfaceVariant
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tintColor,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OverspeedBannerPortrait(uiState: SpeedometerUiState) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = CockpitColors.AlertYellow,
+        border = BorderStroke(2.dp, CockpitColors.ErrorContainer),
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = "Peringatan melebihi batas kecepatan",
+                tint = CockpitColors.OnAlertYellow,
+                modifier = Modifier.size(28.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "MELEBIHI BATAS KECEPATAN!",
+                    fontFamily = JostFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    letterSpacing = 0.5.sp,
+                    color = CockpitColors.OnAlertYellow,
                 )
                 Text(
-                    text = statusText,
-                    color = if (uiState.isOverspeeding) Color.White else Color(0xFFE2E8F0),
-                    fontSize = 12.sp,
+                    text = if (uiState.excessDisplaySpeed > 0) {
+                        "Kurangi kecepatan (+${uiState.excessDisplaySpeed} ${uiState.speedUnit.label} di atas batas)"
+                    } else {
+                        "Kecepatan mencapai batas ${uiState.displaySpeedLimit} ${uiState.speedUnit.label}"
+                    },
+                    fontFamily = InstrumentSansFontFamily,
                     fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalIconButton(
-                onClick = onToggleSound,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (uiState.isSoundEnabled) {
-                        if (uiState.isOverspeeding) Color.White.copy(alpha = 0.25f) else Color(0xFF1E3A5F)
-                    } else {
-                        Color(0xFF1E293B)
-                    },
-                    contentColor = if (uiState.isSoundEnabled) Color.White else Color(0xFF64748B),
-                ),
-            ) {
-                Icon(
-                    imageVector = if (uiState.isSoundEnabled) {
-                        Icons.AutoMirrored.Rounded.VolumeUp
-                    } else {
-                        Icons.AutoMirrored.Rounded.VolumeOff
-                    },
-                    contentDescription = if (uiState.isSoundEnabled) "Matikan suara alarm" else "Nyalakan suara alarm",
-                )
-            }
-
-            FilledTonalIconButton(
-                onClick = onToggleVibration,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (uiState.isVibrationEnabled) {
-                        if (uiState.isOverspeeding) Color.White.copy(alpha = 0.25f) else Color(0xFF1E3A5F)
-                    } else {
-                        Color(0xFF1E293B)
-                    },
-                    contentColor = if (uiState.isVibrationEnabled) Color.White else Color(0xFF64748B),
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Vibration,
-                    contentDescription = if (uiState.isVibrationEnabled) "Matikan getar" else "Nyalakan getar",
+                    fontSize = 13.sp,
+                    color = CockpitColors.OnAlertYellow,
                 )
             }
         }
@@ -524,308 +833,389 @@ private fun TopStatusRow(
 }
 
 @Composable
-private fun ActionNoticeCard(
-    title: String,
-    subtitle: String,
-    buttonText: String,
-    onClick: () -> Unit,
+private fun OverspeedBannerLandscape(uiState: SpeedometerUiState) {
+    val detail = if (uiState.excessDisplaySpeed > 0) {
+        "+${uiState.excessDisplaySpeed} ${uiState.speedUnit.label} di atas batas"
+    } else {
+        "mencapai batas ${uiState.displaySpeedLimit} ${uiState.speedUnit.label}"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = CockpitColors.AlertYellow,
+        border = BorderStroke(2.dp, CockpitColors.ErrorContainer),
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = "Peringatan melebihi batas kecepatan",
+                tint = CockpitColors.OnAlertYellow,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "MELEBIHI BATAS KECEPATAN! — $detail",
+                fontFamily = JostFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 0.4.sp,
+                color = CockpitColors.OnAlertYellow,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GpsActionNotice(
+    isNoPermission: Boolean,
+    onAction: () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF1E293B),
-        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.4f)),
+        color = CockpitColors.Surface,
+        border = BorderStroke(1.dp, CockpitColors.Primary.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = subtitle,
-                color = Color(0xFFCBD5E1),
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isNoPermission) "Izin Lokasi GPS Diperlukan" else "GPS Belum Aktif",
+                    fontFamily = InstrumentSansFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = CockpitColors.OnSurface,
+                )
+                Text(
+                    text = if (isNoPermission) {
+                        "Izinkan GPS untuk membaca kecepatan live."
+                    } else {
+                        "Nyalakan Lokasi di pengaturan perangkat."
+                    },
+                    fontFamily = InstrumentSansFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    color = CockpitColors.OnSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
             Button(
-                onClick = onClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF0EA5E9),
-                    contentColor = Color.White,
-                ),
+                onClick = onAction,
                 shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CockpitColors.Primary,
+                    contentColor = CockpitColors.OnPrimary,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                Text(text = buttonText, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isNoPermission) "Izinkan" else "Aktifkan",
+                    fontFamily = InstrumentSansFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TripMetricsCard(
+private fun SimulationControlStrip(
     uiState: SpeedometerUiState,
-    cardColor: Color,
-    borderColor: Color,
+    compact: Boolean,
+    onSimulatedSpeedChange: (Float) -> Unit,
+) {
+    val isOverspeed = uiState.isOverspeeding
+    val bgColor = if (isOverspeed) CockpitColors.ErrorContainer.copy(alpha = 0.85f) else CockpitColors.Surface
+    val borderColor = if (isOverspeed) CockpitColors.AlertYellow.copy(alpha = 0.5f) else CockpitColors.Primary.copy(alpha = 0.45f)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = 12.dp,
+                vertical = if (compact) 6.dp else 10.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "SIMULASI: ${uiState.displaySpeed} ${uiState.speedUnit.label}",
+                    fontFamily = SplineSansMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.Primary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SimQuickChip(
+                        label = "Aman",
+                        isDanger = false,
+                        onClick = { onSimulatedSpeedChange((uiState.speedLimitKmh - 16).coerceAtLeast(0).toFloat()) },
+                    )
+                    SimQuickChip(
+                        label = "Overspeed",
+                        isDanger = true,
+                        onClick = { onSimulatedSpeedChange((uiState.speedLimitKmh + 15).coerceAtMost(180).toFloat()) },
+                    )
+                }
+            }
+            Slider(
+                value = uiState.simulatedSpeedKmh,
+                onValueChange = onSimulatedSpeedChange,
+                valueRange = 0f..180f,
+                colors = SliderDefaults.colors(
+                    thumbColor = if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.Primary,
+                    activeTrackColor = if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.Primary,
+                    inactiveTrackColor = if (isOverspeed) Color.White.copy(alpha = 0.25f) else CockpitColors.SurfaceContainerHigh,
+                ),
+                modifier = Modifier.height(if (compact) 26.dp else 32.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SimQuickChip(
+    label: String,
+    isDanger: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (isDanger) CockpitColors.CrimsonVivid else CockpitColors.SurfaceContainer,
+        border = BorderStroke(1.dp, if (isDanger) CockpitColors.CrimsonVivid else CockpitColors.OutlineVariant),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            fontFamily = InstrumentSansFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun PortraitTelemetryCard(
+    uiState: SpeedometerUiState,
     onResetTrip: () -> Unit,
 ) {
-    val formattedDistance = String.format(Locale.US, "%.2f", uiState.displayTripDistance)
+    val isOverspeed = uiState.isOverspeeding
+    val bgColor = if (isOverspeed) CockpitColors.ErrorContainer.copy(alpha = 0.80f) else CockpitColors.Surface
+    val borderColor = if (isOverspeed) CockpitColors.OnCrimson.copy(alpha = 0.20f) else CockpitColors.Outline
+    val dividerColor = if (isOverspeed) CockpitColors.OnCrimson.copy(alpha = 0.20f) else CockpitColors.Outline
+    val labelColor = if (isOverspeed) CockpitColors.OnErrorContainer else CockpitColors.OnSurfaceVariant
+    val distanceText = String.format(Locale.US, "%.1f %s", uiState.displayTripDistance, uiState.speedUnit.distanceLabel)
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = cardColor,
+        color = bgColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            MetricItem(
+            TelemetryColumn(
                 label = "MAKS",
-                value = "${uiState.displayMaxSpeed}",
-                unit = uiState.speedUnit.label,
+                value = "${uiState.displayMaxSpeed} ${uiState.speedUnit.label}",
+                labelColor = labelColor,
+                valueColor = if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.OnSurface,
                 modifier = Modifier.weight(1f),
             )
-            MetricItem(
+            VerticalMetricDivider(color = dividerColor)
+            TelemetryColumn(
                 label = "RATA-RATA",
-                value = "${uiState.displayAverageSpeed}",
-                unit = uiState.speedUnit.label,
+                value = "${uiState.displayAverageSpeed} ${uiState.speedUnit.label}",
+                labelColor = labelColor,
+                valueColor = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.OnSurface,
                 modifier = Modifier.weight(1f),
             )
-            MetricItem(
+            VerticalMetricDivider(color = dividerColor)
+            TelemetryColumn(
                 label = "JARAK",
-                value = formattedDistance,
-                unit = uiState.speedUnit.distanceLabel,
+                value = distanceText,
+                labelColor = labelColor,
+                valueColor = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.Primary,
                 modifier = Modifier.weight(1f),
             )
-            MetricItem(
-                label = "ALARM",
-                value = "${uiState.overspeedCount}x",
-                unit = "lewat",
-                modifier = Modifier.weight(0.85f),
-            )
-            FilledTonalIconButton(
-                onClick = onResetTrip,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = Color.White.copy(alpha = 0.08f),
-                    contentColor = Color(0xFFCBD5E1),
+
+            // Circular Reset Button (48dp touch target)
+            Surface(
+                shape = CircleShape,
+                color = if (isOverspeed) CockpitColors.Error.copy(alpha = 0.60f) else CockpitColors.SurfaceContainer,
+                border = BorderStroke(
+                    1.dp,
+                    if (isOverspeed) CockpitColors.OnCrimson.copy(alpha = 0.25f) else CockpitColors.Outline,
                 ),
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onResetTrip),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Reset statistik perjalanan",
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = "Reset telemetri perjalanan",
+                        tint = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.OnSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MetricItem(
+private fun LandscapeTelemetryCard(uiState: SpeedometerUiState) {
+    val isOverspeed = uiState.isOverspeeding
+    val bgColor = if (isOverspeed) CockpitColors.ErrorContainer.copy(alpha = 0.80f) else CockpitColors.Surface
+    val borderColor = if (isOverspeed) CockpitColors.OnCrimson.copy(alpha = 0.20f) else CockpitColors.Outline
+    val dividerColor = if (isOverspeed) CockpitColors.OnCrimson.copy(alpha = 0.20f) else CockpitColors.Outline
+    val labelColor = if (isOverspeed) CockpitColors.OnErrorContainer else CockpitColors.OnSurfaceVariant
+    val distanceText = String.format(Locale.US, "%.1f %s", uiState.displayTripDistance, uiState.speedUnit.distanceLabel)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TelemetryColumn(
+                label = "MAKS",
+                value = "${uiState.displayMaxSpeed}",
+                labelColor = labelColor,
+                valueColor = if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.OnSurface,
+                modifier = Modifier.weight(1f),
+            )
+            VerticalMetricDivider(color = dividerColor)
+            TelemetryColumn(
+                label = "RATA",
+                value = "${uiState.displayAverageSpeed}",
+                labelColor = labelColor,
+                valueColor = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.OnSurface,
+                modifier = Modifier.weight(1f),
+            )
+            VerticalMetricDivider(color = dividerColor)
+            TelemetryColumn(
+                label = "JARAK",
+                value = distanceText,
+                labelColor = labelColor,
+                valueColor = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.Primary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryColumn(
     label: String,
     value: String,
-    unit: String,
+    labelColor: Color,
+    valueColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
             text = label,
-            color = Color(0xFF94A3B8),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
+            fontFamily = InstrumentSansFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+            letterSpacing = 0.5.sp,
+            color = labelColor,
+            maxLines = 1,
         )
-        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            color = Color.White,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = unit,
-            color = Color(0xFF94A3B8),
-            fontSize = 11.sp,
+            style = TextStyle(
+                fontFamily = SplineSansMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                fontFeatureSettings = "tnum",
+                color = valueColor,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun VerticalMetricDivider(color: Color) {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .fillMaxHeight(0.8f)
+            .background(color),
+    )
 }
 
 @Composable
 private fun SpeedLimitControlCard(
     uiState: SpeedometerUiState,
-    cardColor: Color,
-    borderColor: Color,
+    compact: Boolean,
     onLimitEnabledChange: (Boolean) -> Unit,
     onSpeedLimitChange: (Int) -> Unit,
     onSpeedLimitAdjust: (Int) -> Unit,
 ) {
+    val isOverspeed = uiState.isOverspeeding
+    val bgColor = if (isOverspeed) CockpitColors.ErrorContainer.copy(alpha = 0.80f) else CockpitColors.Surface
+    val borderColor = if (isOverspeed) CockpitColors.OnCrimson.copy(alpha = 0.20f) else CockpitColors.Outline
+    val controlsAlpha = if (uiState.isLimitEnabled) 1f else 0.45f
+
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cardColor,
+        shape = RoundedCornerShape(if (compact) 18.dp else 24.dp),
+        color = bgColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(if (compact) 12.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "Batas Kecepatan",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = if (uiState.isLimitEnabled) {
-                            "Bunyi & layar merah saat ≥ ${uiState.displaySpeedLimit} ${uiState.speedUnit.label}"
-                        } else {
-                            "Peringatan batas kecepatan sedang dimatikan"
-                        },
-                        color = Color(0xFFCBD5E1),
-                        fontSize = 12.sp,
-                    )
-                }
-                Switch(
-                    checked = uiState.isLimitEnabled,
-                    onCheckedChange = onLimitEnabledChange,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFFEF4444),
-                        uncheckedThumbColor = Color(0xFF94A3B8),
-                        uncheckedTrackColor = Color(0xFF0F172A),
-                    ),
-                )
-            }
-
-            // Stepper + readout
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilledTonalIconButton(
-                    onClick = { onSpeedLimitAdjust(-5) },
-                    enabled = uiState.isLimitEnabled,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Color.White.copy(alpha = 0.1f),
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Kurangi batas 5 km/h")
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "${uiState.displaySpeedLimit} ${uiState.speedUnit.label}",
-                        color = if (uiState.isLimitEnabled) Color.White else Color(0xFF64748B),
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                }
-
-                FilledTonalIconButton(
-                    onClick = { onSpeedLimitAdjust(5) },
-                    enabled = uiState.isLimitEnabled,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Color.White.copy(alpha = 0.1f),
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Tambah batas 5 km/h")
-                }
-            }
-
-            Slider(
-                value = uiState.speedLimitKmh.toFloat(),
-                onValueChange = { onSpeedLimitChange(it.roundToInt()) },
-                valueRange = 10f..180f,
-                enabled = uiState.isLimitEnabled,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFFEF4444),
-                    activeTrackColor = Color(0xFFEF4444),
-                    inactiveTrackColor = Color(0xFF334155),
-                ),
-            )
-
-            // Quick road-limit presets
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SPEED_PRESETS_KMH.forEach { presetKmh ->
-                    val selected = uiState.speedLimitKmh == presetKmh
-                    val labelValue = SpeedCalculator.convertFromKmh(presetKmh.toFloat(), uiState.speedUnit).roundToInt()
-                    OutlinedButton(
-                        onClick = { onSpeedLimitChange(presetKmh) },
-                        enabled = uiState.isLimitEnabled,
-                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (selected) Color(0xFFEF4444) else Color(0xFF334155),
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (selected) Color(0xFFEF4444).copy(alpha = 0.25f) else Color.Transparent,
-                            contentColor = if (selected) Color.White else Color(0xFFCBD5E1),
-                        ),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = "$labelValue",
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SimulationControlCard(
-    uiState: SpeedometerUiState,
-    cardColor: Color,
-    borderColor: Color,
-    onToggleSimulation: (Boolean) -> Unit,
-    onSimulatedSpeedChange: (Float) -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cardColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+            // Header row: Speed icon + Title + Stitch green pill toggle switch
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -836,79 +1226,232 @@ private fun SimulationControlCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Science,
+                        imageVector = Icons.Rounded.Speed,
                         contentDescription = null,
-                        tint = Color(0xFFC084FC),
-                        modifier = Modifier.size(20.dp),
+                        tint = if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.Primary,
+                        modifier = Modifier.size(if (compact) 18.dp else 22.dp),
                     )
-                    Column {
-                        Text(
-                            text = "Mode Simulasi (Tes Alarm)",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Uji alarm & layar merah tanpa perlu berkendara",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 12.sp,
-                        )
-                    }
+                    Text(
+                        text = "Batas Kecepatan",
+                        fontFamily = InstrumentSansFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (compact) 15.sp else 18.sp,
+                        color = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.OnSurface,
+                    )
                 }
-                Switch(
-                    checked = uiState.isSimulationMode,
-                    onCheckedChange = onToggleSimulation,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Color(0xFF9333EA),
-                        uncheckedThumbColor = Color(0xFF94A3B8),
-                        uncheckedTrackColor = Color(0xFF0F172A),
-                    ),
+
+                CockpitToggleSwitch(
+                    checked = uiState.isLimitEnabled,
+                    compact = compact,
+                    onCheckedChange = onLimitEnabledChange,
                 )
             }
 
-            AnimatedVisibility(visible = uiState.isSimulationMode) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Slider(
-                        value = uiState.simulatedSpeedKmh,
-                        onValueChange = onSimulatedSpeedChange,
-                        valueRange = 0f..180f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color(0xFFC084FC),
-                            activeTrackColor = Color(0xFFA855F7),
-                            inactiveTrackColor = Color(0xFF334155),
+            // Stepper Row (-5 | 80 km/h | +5)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(controlsAlpha),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StepperButton(
+                    label = "-5",
+                    enabled = uiState.isLimitEnabled,
+                    isOverspeed = isOverspeed,
+                    compact = compact,
+                    onClick = { onSpeedLimitAdjust(-5) },
+                )
+
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "${uiState.displaySpeedLimit}",
+                        style = TextStyle(
+                            fontFamily = JostFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (compact) 22.sp else 28.sp,
+                            fontFeatureSettings = "tnum",
+                            color = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.OnBackground,
                         ),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Text(
+                        text = uiState.speedUnit.label,
+                        fontFamily = InstrumentSansFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = if (isOverspeed) CockpitColors.OnErrorContainer else CockpitColors.OnSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
+
+                StepperButton(
+                    label = "+5",
+                    enabled = uiState.isLimitEnabled,
+                    isOverspeed = isOverspeed,
+                    compact = compact,
+                    onClick = { onSpeedLimitAdjust(5) },
+                )
+            }
+
+            // Horizontal Slider (10..180 km/h)
+            Slider(
+                value = uiState.speedLimitKmh.toFloat(),
+                onValueChange = { onSpeedLimitChange(it.roundToInt()) },
+                valueRange = 10f..180f,
+                enabled = uiState.isLimitEnabled,
+                colors = SliderDefaults.colors(
+                    thumbColor = if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.Primary,
+                    activeTrackColor = if (isOverspeed) CockpitColors.AlertYellow else CockpitColors.Primary,
+                    inactiveTrackColor = if (isOverspeed) Color.White.copy(alpha = 0.25f) else CockpitColors.SurfaceContainerHigh,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (compact) 26.dp else 34.dp)
+                    .alpha(controlsAlpha),
+            )
+
+            // 5 Quick-Select Preset Chips (40, 60, 80, 100, 120)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(controlsAlpha),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+            ) {
+                SPEED_PRESETS_KMH.forEach { presetKmh ->
+                    val selected = uiState.speedLimitKmh == presetKmh
+                    val labelValue = SpeedCalculator.convertFromKmh(presetKmh.toFloat(), uiState.speedUnit).roundToInt()
+
+                    val chipBg = when {
+                        selected && isOverspeed -> CockpitColors.AlertYellow
+                        selected -> CockpitColors.Primary
+                        isOverspeed -> CockpitColors.Error.copy(alpha = 0.50f)
+                        else -> CockpitColors.SurfaceContainer
+                    }
+                    val chipText = when {
+                        selected && isOverspeed -> CockpitColors.OnAlertYellow
+                        selected -> CockpitColors.OnPrimary
+                        isOverspeed -> CockpitColors.OnErrorContainer
+                        else -> CockpitColors.OnSurfaceVariant
+                    }
+                    val chipBorder = when {
+                        selected -> null
+                        isOverspeed -> BorderStroke(1.dp, CockpitColors.OnCrimson.copy(alpha = 0.20f))
+                        else -> BorderStroke(1.dp, CockpitColors.Outline)
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = chipBg,
+                        border = chipBorder,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(if (compact) 40.dp else 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = uiState.isLimitEnabled) { onSpeedLimitChange(presetKmh) },
                     ) {
-                        Button(
-                            onClick = { onSimulatedSpeedChange((uiState.speedLimitKmh - 15).coerceAtLeast(0).toFloat()) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Aman", fontSize = 13.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
-                        }
-                        Button(
-                            onClick = { onSimulatedSpeedChange((uiState.speedLimitKmh + 15).coerceAtMost(180).toFloat()) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "$labelValue",
+                                style = TextStyle(
+                                    fontFamily = SplineSansMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = chipText,
+                                ),
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Tes Melebihi Batas", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StepperButton(
+    label: String,
+    enabled: Boolean,
+    isOverspeed: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isOverspeed) CockpitColors.Error.copy(alpha = 0.60f) else CockpitColors.SurfaceContainer,
+        border = BorderStroke(
+            1.dp,
+            if (isOverspeed) CockpitColors.OnCrimson.copy(alpha = 0.25f) else CockpitColors.Outline,
+        ),
+        modifier = Modifier
+            .height(if (compact) 42.dp else 48.dp)
+            .widthIn(min = if (compact) 56.dp else 64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        ) {
+            Text(
+                text = label,
+                style = TextStyle(
+                    fontFamily = SplineSansMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    fontFeatureSettings = "tnum",
+                    color = if (isOverspeed) CockpitColors.OnCrimson else CockpitColors.OnSurface,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CockpitToggleSwitch(
+    checked: Boolean,
+    compact: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val trackWidth = if (compact) 48.dp else 56.dp
+    val trackHeight = if (compact) 28.dp else 32.dp
+    val thumbSize = if (compact) 22.dp else 24.dp
+    val pad = (trackHeight - thumbSize) / 2
+
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) CockpitColors.SignalGreen else CockpitColors.SurfaceContainerHigh,
+        animationSpec = tween(120),
+        label = "switchTrackColor",
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) trackWidth - thumbSize - pad * 2 else 0.dp,
+        animationSpec = tween(120),
+        label = "switchThumbOffset",
+    )
+
+    Box(
+        modifier = Modifier
+            .width(trackWidth)
+            .height(trackHeight)
+            .clip(CircleShape)
+            .background(trackColor)
+            .then(
+                if (!checked) Modifier.border(1.dp, CockpitColors.OutlineVariant, CircleShape) else Modifier
+            )
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .padding(pad),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(thumbSize)
+                .clip(CircleShape)
+                .background(if (checked) CockpitColors.OnBackground else CockpitColors.OnSurfaceVariant),
+        )
     }
 }
 
