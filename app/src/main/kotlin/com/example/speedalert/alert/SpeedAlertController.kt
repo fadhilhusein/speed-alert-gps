@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
 import com.example.speedalert.domain.AlarmSoundMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,22 +20,27 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Controls repeating audible alarm tones and vibration pulses when the vehicle
- * reaches or exceeds the configured speed limit (and is not temporarily snoozed).
+ * Controls repeating audible alarm tones, Indonesian TTS voice warning, and vibration pulses
+ * when the vehicle reaches or exceeds the configured speed limit.
  */
 class SpeedAlertController(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var alertJob: Job? = null
-    private var activeSoundMode: AlarmSoundMode = AlarmSoundMode.FAST_BEEP
+    private var activeSoundMode: AlarmSoundMode = AlarmSoundMode.LOUD_SIREN
     private var activeVibration = false
+    private var activeTts = false
     private var currentlyOverspeeding = false
+
+    private var ttsEngine: TextToSpeech? = null
+    private var isTtsReady = false
 
     private val fastBeepPcmBuffer: ShortArray by lazy { generateFastBeepPcm() }
     private val loudSirenPcmBuffer: ShortArray by lazy { generateLoudSirenPcm() }
@@ -51,22 +57,37 @@ class SpeedAlertController(context: Context) {
         }.getOrNull()
     }
 
+    init {
+        runCatching {
+            ttsEngine = TextToSpeech(appContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val indonesian = Locale.forLanguageTag("id-ID")
+                    ttsEngine?.language = indonesian
+                    isTtsReady = true
+                }
+            }
+        }
+    }
+
     @Synchronized
     fun updateAlertState(
         isOverspeeding: Boolean,
         soundMode: AlarmSoundMode,
         vibrationEnabled: Boolean,
+        ttsEnabled: Boolean = false,
     ) {
         val soundEnabled = soundMode != AlarmSoundMode.OFF
-        val shouldRun = isOverspeeding && (soundEnabled || vibrationEnabled)
+        val shouldRun = isOverspeeding && (soundEnabled || vibrationEnabled || ttsEnabled)
         activeSoundMode = soundMode
         activeVibration = vibrationEnabled
+        activeTts = ttsEnabled
 
         if (!shouldRun) {
             currentlyOverspeeding = false
             alertJob?.cancel()
             alertJob = null
             runCatching { vibrator?.cancel() }
+            runCatching { ttsEngine?.stop() }
             return
         }
 
@@ -77,7 +98,13 @@ class SpeedAlertController(context: Context) {
         currentlyOverspeeding = true
         alertJob?.cancel()
         alertJob = scope.launch {
+            var lastTtsSpokenMs = 0L
             while (isActive && currentlyOverspeeding) {
+                val now = System.currentTimeMillis()
+                if (activeTts && isTtsReady && now - lastTtsSpokenMs > 7_500L) {
+                    lastTtsSpokenMs = now
+                    speakTtsWarning()
+                }
                 if (activeVibration) {
                     triggerVibrationPulse()
                 }
@@ -91,17 +118,44 @@ class SpeedAlertController(context: Context) {
         }
     }
 
+    fun playTestAlarmPreview(
+        soundMode: AlarmSoundMode,
+        vibrationEnabled: Boolean,
+        ttsEnabled: Boolean,
+    ) {
+        scope.launch {
+            if (vibrationEnabled) triggerVibrationPulse()
+            if (ttsEnabled && isTtsReady) speakTtsWarning()
+            val modeToPlay = if (soundMode == AlarmSoundMode.OFF) AlarmSoundMode.LOUD_SIREN else soundMode
+            playWarningBeep(modeToPlay)
+        }
+    }
+
     @Synchronized
     fun stop() {
         currentlyOverspeeding = false
         alertJob?.cancel()
         alertJob = null
         runCatching { vibrator?.cancel() }
+        runCatching { ttsEngine?.stop() }
     }
 
     fun release() {
         stop()
+        runCatching { ttsEngine?.shutdown() }
+        ttsEngine = null
         scope.cancel()
+    }
+
+    private fun speakTtsWarning() {
+        runCatching {
+            ttsEngine?.speak(
+                "Peringatan, kecepatan melebihi batas",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "overspeed_tts",
+            )
+        }
     }
 
     private fun triggerVibrationPulse() {

@@ -2,12 +2,18 @@ package com.example.speedalert.domain
 
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-enum class SpeedUnit(val label: String, val distanceLabel: String, val kmhFactor: Float) {
-    KMH(label = "km/j", distanceLabel = "km", kmhFactor = 1f),
-    MPH(label = "mph", distanceLabel = "mi", kmhFactor = 0.621371f),
+enum class UiDesignStyle(val label: String) {
+    VELOX_DARK("Velox Dark (Page 1)"),
+    CLAUDE_RAMBU("Rambu Jalan (Claude)"),
+}
+
+enum class SpeedUnit(val label: String, val longLabel: String, val distanceLabel: String, val kmhFactor: Float) {
+    KMH(label = "km/j", longLabel = "km/jam", distanceLabel = "km", kmhFactor = 1f),
+    MPH(label = "mph", longLabel = "mph", distanceLabel = "mi", kmhFactor = 0.621371f),
 }
 
 enum class AlarmSoundMode(val label: String) {
@@ -29,11 +35,16 @@ data class GpsReading(
     val latitude: Double,
     val longitude: Double,
     val timestampMs: Long,
+    val altitudeMeters: Double? = null,
+    val bearingDegrees: Float? = null,
 )
 
 data class SpeedSample(
     val timestampMs: Long,
     val speedKmh: Float?,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val altitudeMeters: Double? = null,
 )
 
 data class OverspeedEvent(
@@ -41,6 +52,9 @@ data class OverspeedEvent(
     val limitKmh: Int,
     val durationSeconds: Int,
     val startTimestampMs: Long,
+    val wasSnoozedManually: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 ) {
     val excessKmh: Int
         get() = (peakSpeedKmh - limitKmh).coerceAtLeast(0)
@@ -51,6 +65,17 @@ object SpeedCalculator {
     const val MIN_MOVING_SPEED_KMH = 1.5f
     const val MAX_REASONABLE_SPEED_KMH = 350f
     private const val EARTH_RADIUS_METERS = 6_371_000.0
+
+    private val CARDINAL_DIRECTIONS_ID = arrayOf(
+        "UTARA",
+        "TIMUR LAUT",
+        "TIMUR",
+        "TENGGARA",
+        "SELATAN",
+        "BARAT DAYA",
+        "BARAT",
+        "BARAT LAUT",
+    )
 
     fun mpsToKmh(speedMps: Float): Float {
         if (!speedMps.isFinite() || speedMps <= 0f) return 0f
@@ -124,8 +149,10 @@ object SpeedCalculator {
         currentSpeedKmh: Float,
         speedLimitKmh: Int,
         isLimitEnabled: Boolean,
+        speedBufferKmh: Int = 0,
     ): Boolean {
-        return isLimitEnabled && speedLimitKmh > 0 && currentSpeedKmh >= speedLimitKmh.toFloat()
+        val triggerKmh = speedLimitKmh + speedBufferKmh.coerceAtLeast(0)
+        return isLimitEnabled && speedLimitKmh > 0 && currentSpeedKmh >= triggerKmh.toFloat()
     }
 
     fun isApproachingLimit(
@@ -133,11 +160,26 @@ object SpeedCalculator {
         speedLimitKmh: Int,
         earlyWarningKmh: Int,
         isLimitEnabled: Boolean,
+        speedBufferKmh: Int = 0,
     ): Boolean {
         if (!isLimitEnabled || speedLimitKmh <= 0 || earlyWarningKmh <= 0) return false
-        if (isOverspeeding(currentSpeedKmh, speedLimitKmh, isLimitEnabled)) return false
+        if (isOverspeeding(currentSpeedKmh, speedLimitKmh, isLimitEnabled, speedBufferKmh)) return false
         val threshold = (speedLimitKmh - earlyWarningKmh).coerceAtLeast(1).toFloat()
         return currentSpeedKmh >= threshold
+    }
+
+    fun formatHeadingIndonesian(bearingDegrees: Float?): String {
+        if (bearingDegrees == null || !bearingDegrees.isFinite()) return "ARAH --° MENUNGGU ARAH"
+        val normalized = ((bearingDegrees % 360f) + 360f) % 360f
+        val index = (((normalized + 22.5f) / 45f).toInt()) % 8
+        return "ARAH ${normalized.roundToInt()}° ${CARDINAL_DIRECTIONS_ID[index]}"
+    }
+
+    fun roadPresetName(speedLimitKmh: Int): String = when {
+        speedLimitKmh <= 35 -> "Sekolah"
+        speedLimitKmh <= 60 -> "Kota"
+        speedLimitKmh <= 90 -> "Arteri"
+        else -> "Tol"
     }
 
     fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

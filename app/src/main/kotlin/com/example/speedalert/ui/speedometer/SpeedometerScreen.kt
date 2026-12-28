@@ -17,6 +17,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +35,17 @@ import com.example.speedalert.alert.SpeedAlertController
 import com.example.speedalert.data.GpsSpeedTracker
 import com.example.speedalert.data.SharedPrefsSpeedRepository
 import com.example.speedalert.domain.GpsStatus
+import com.example.speedalert.domain.SpeedUnit
+import com.example.speedalert.domain.UiDesignStyle
+import com.example.speedalert.ui.velox.VeloxHistoryLandscapeScreen
+import com.example.speedalert.ui.velox.VeloxHistoryPortraitScreen
+import com.example.speedalert.ui.velox.VeloxHudScreen
+import com.example.speedalert.ui.velox.VeloxSettingsLandscapeScreen
+import com.example.speedalert.ui.velox.VeloxSettingsPortraitScreen
+import com.example.speedalert.ui.velox.VeloxSpeedoLandscapeScreen
+import com.example.speedalert.ui.velox.VeloxSpeedoPortraitScreen
+import com.example.speedalert.ui.velox.launchGoogleMapsAdjacentOrFallback
+import kotlinx.coroutines.delay
 
 private val LANDSCAPE_QUICK_PRESETS = listOf(30, 50, 80, 100)
 
@@ -52,6 +64,7 @@ fun SpeedometerRoute() {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var hasPermission by remember { mutableStateOf(context.hasLocationPermission()) }
     var isForeground by remember { mutableStateOf(true) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -84,7 +97,7 @@ fun SpeedometerRoute() {
         Unit
     }
 
-    // Sync initial permission state without covering Screen 1 ("1 Izin Lokasi")
+    // Initial permission check; auto-request on first launch in Velox Dark mode
     LaunchedEffect(Unit) {
         val granted = context.hasLocationPermission()
         hasPermission = granted
@@ -92,9 +105,22 @@ fun SpeedometerRoute() {
             granted = granted,
             isGpsProviderEnabled = gpsTracker.isGpsProviderEnabled(),
         )
+        if (!granted && uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK) {
+            requestLocationPermission()
+        }
     }
 
-    // Keep screen awake while using the speedometer
+    // 1-second ticker for live alarm timer, 30s snooze expiry, map simulation movement, and clock display
+    LaunchedEffect(isForeground) {
+        while (isForeground) {
+            nowMs = System.currentTimeMillis()
+            viewModel.checkSnoozeExpiry(nowMs)
+            viewModel.advanceSimulationTick(nowMs)
+            delay(1_000L)
+        }
+    }
+
+    // Keep screen awake while driving
     DisposableEffect(context) {
         val window = context.findActivity()?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -103,7 +129,7 @@ fun SpeedometerRoute() {
         }
     }
 
-    // Lifecycle observer for foreground GPS state and clean alarm pause
+    // Lifecycle observer for GPS refresh and clean audio pause
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -132,7 +158,7 @@ fun SpeedometerRoute() {
         }
     }
 
-    // Collect live GPS updates when permission is granted and app is visible
+    // Collect live GPS & GNSS updates
     LaunchedEffect(hasPermission, isForeground) {
         if (hasPermission && isForeground) {
             gpsTracker.observeGpsUpdates().collect { event ->
@@ -141,46 +167,97 @@ fun SpeedometerRoute() {
         }
     }
 
-    // Play/stop audible alarm & vibration (respects "Senyapkan alarm" snooze)
+    // Play/stop audible siren, Indonesian TTS, & vibration
     LaunchedEffect(
         uiState.shouldPlayActiveAlarm,
         uiState.alarmSoundMode,
         uiState.isVibrationEnabled,
+        uiState.isTtsEnabled,
         isForeground,
     ) {
         alertController.updateAlertState(
             isOverspeeding = uiState.shouldPlayActiveAlarm && isForeground,
             soundMode = uiState.alarmSoundMode,
             vibrationEnabled = uiState.isVibrationEnabled,
+            ttsEnabled = uiState.isTtsEnabled,
         )
+    }
+
+    val handleExportGpx = {
+        runCatching {
+            val gpxXml = viewModel.buildGpxExportXml()
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/gpx+xml"
+                putExtra(Intent.EXTRA_SUBJECT, "VELOX GPS — Log Perjalanan.gpx")
+                putExtra(Intent.EXTRA_TEXT, gpxXml)
+            }
+            context.startActivity(Intent.createChooser(sendIntent, "Bagikan / Ekspor Data GPX"))
+        }
+        Unit
+    }
+
+    val handleTestAlarm = {
+        alertController.playTestAlarmPreview(
+            soundMode = uiState.alarmSoundMode,
+            vibrationEnabled = uiState.isVibrationEnabled,
+            ttsEnabled = uiState.isTtsEnabled,
+        )
+        viewModel.setLimitEnabled(true)
+        viewModel.setSimulationMode(true)
+        viewModel.setSimulatedSpeedKmh((uiState.speedLimitKmh + 14).coerceAtMost(180).toFloat())
+        viewModel.selectTab(RambuTab.KECEPATAN)
     }
 
     SpeedometerScreen(
         uiState = uiState,
+        nowMs = nowMs,
         onAllowLocationClick = requestLocationPermission,
         onDismissOnboarding = viewModel::dismissPermissionOnboarding,
         onSelectTab = viewModel::selectTab,
-        onSnoozeAlarm = viewModel::snoozeAlarm,
+        onToggleLandscapeMenu = viewModel::toggleLandscapeMenuCollapsed,
+        onSelectRightMode = viewModel::setLandscapeRightMode,
+        onToggleMapDarkTheme = viewModel::toggleMapDarkTheme,
+        onLaunchGoogleMaps = {
+            launchGoogleMapsAdjacentOrFallback(
+                context = context,
+                latitude = uiState.lastLatitude,
+                longitude = uiState.lastLongitude,
+            )
+        },
+        onSnoozeAlarm = {
+            val duration = if (uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK) 30_000L else 3_600_000L
+            viewModel.snoozeAlarm(duration)
+        },
         onUnsnoozeAlarm = viewModel::unsnoozeAlarm,
+        onRaiseLimitNextTier = viewModel::raiseSpeedLimitToNextTier,
+        onLimitEnabledChange = viewModel::setLimitEnabled,
         onSpeedLimitChange = viewModel::setSpeedLimitKmh,
         onSpeedLimitAdjust = viewModel::adjustSpeedLimitKmh,
-        onCycleEarlyWarning = viewModel::cycleEarlyWarningKmh,
-        onCycleAlarmSound = viewModel::cycleAlarmSoundMode,
-        onToggleVibration = viewModel::toggleVibration,
+        onSelectUnit = viewModel::setSpeedUnit,
         onToggleUnit = viewModel::toggleSpeedUnit,
+        onCycleEarlyWarning = viewModel::cycleEarlyWarningKmh,
+        onCycleBuffer = viewModel::cycleSpeedBufferKmh,
+        onCycleValidationDelay = viewModel::cycleGpsValidationDelaySec,
+        onCycleAlarmSound = viewModel::cycleAlarmSoundMode,
+        onToggleSound = viewModel::toggleSound,
+        onToggleVibration = viewModel::toggleVibration,
+        onToggleTts = viewModel::toggleTts,
+        onToggleTripPause = viewModel::toggleTripPause,
+        onToggleHudMirror = viewModel::toggleHudMirror,
         onToggleSimulation = { enabled ->
             viewModel.setSimulationMode(enabled)
             if (enabled && uiState.simulatedSpeedKmh == 0f) {
-                viewModel.setSimulatedSpeedKmh((uiState.speedLimitKmh - 12).coerceAtLeast(15).toFloat())
+                viewModel.setSimulatedSpeedKmh((uiState.speedLimitKmh - 16).coerceAtLeast(20).toFloat())
             }
         },
         onSimulatedSpeedChange = viewModel::setSimulatedSpeedKmh,
         onResetTrip = viewModel::resetTrip,
+        onExportGpx = handleExportGpx,
+        onTestAlarm = handleTestAlarm,
+        onSwitchUiStyle = viewModel::toggleUiDesignStyle,
         onGpsActionClick = {
             when {
-                uiState.isSimulationMode -> {
-                    viewModel.selectTab(RambuTab.ALARM)
-                }
+                uiState.isSimulationMode -> viewModel.selectTab(RambuTab.ALARM)
                 uiState.gpsStatus == GpsStatus.NO_PERMISSION -> requestLocationPermission()
                 uiState.gpsStatus == GpsStatus.GPS_DISABLED -> openLocationSettings()
                 else -> Unit
@@ -192,36 +269,58 @@ fun SpeedometerRoute() {
 @Composable
 fun SpeedometerScreen(
     uiState: SpeedometerUiState,
+    nowMs: Long,
     onAllowLocationClick: () -> Unit,
     onDismissOnboarding: () -> Unit,
     onSelectTab: (RambuTab) -> Unit,
+    onToggleLandscapeMenu: () -> Unit,
+    onSelectRightMode: (LandscapeRightMode) -> Unit,
+    onToggleMapDarkTheme: () -> Unit,
+    onLaunchGoogleMaps: () -> Unit,
     onSnoozeAlarm: () -> Unit,
     onUnsnoozeAlarm: () -> Unit,
+    onRaiseLimitNextTier: () -> Unit,
+    onLimitEnabledChange: (Boolean) -> Unit,
     onSpeedLimitChange: (Int) -> Unit,
     onSpeedLimitAdjust: (Int) -> Unit,
-    onCycleEarlyWarning: () -> Unit,
-    onCycleAlarmSound: () -> Unit,
-    onToggleVibration: () -> Unit,
+    onSelectUnit: (SpeedUnit) -> Unit,
     onToggleUnit: () -> Unit,
+    onCycleEarlyWarning: () -> Unit,
+    onCycleBuffer: () -> Unit,
+    onCycleValidationDelay: () -> Unit,
+    onCycleAlarmSound: () -> Unit,
+    onToggleSound: () -> Unit,
+    onToggleVibration: () -> Unit,
+    onToggleTts: () -> Unit,
+    onToggleTripPause: () -> Unit,
+    onToggleHudMirror: () -> Unit,
     onToggleSimulation: (Boolean) -> Unit,
     onSimulatedSpeedChange: (Float) -> Unit,
     onResetTrip: () -> Unit,
+    onExportGpx: () -> Unit,
+    onTestAlarm: () -> Unit,
+    onSwitchUiStyle: () -> Unit,
     onGpsActionClick: () -> Unit,
 ) {
     val view = LocalView.current
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isLandscape = maxWidth > maxHeight
+        val isVelox = uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK
 
-        // Match Status Bar icon contrast to the active Claude - Rambu screen background
-        val useDarkStatusIcons = when {
-            isLandscape -> uiState.hasReadableSpeed && uiState.isApproachingLimit
-            uiState.showPermissionOnboarding -> false
-            uiState.selectedTab == RambuTab.ALARM -> true
-            uiState.selectedTab == RambuTab.PERJALANAN -> false
-            else -> uiState.hasReadableSpeed && uiState.isApproachingLimit
+        // System bar icon contrast
+        val useDarkStatusIcons = if (isVelox) {
+            false
+        } else {
+            when {
+                isLandscape -> uiState.hasReadableSpeed && uiState.isApproachingLimit
+                uiState.showPermissionOnboarding -> false
+                uiState.selectedTab == RambuTab.ALARM -> true
+                uiState.selectedTab == RambuTab.PERJALANAN -> false
+                else -> uiState.hasReadableSpeed && uiState.isApproachingLimit
+            }
         }
-        val useDarkNavIcons = !isLandscape && !uiState.isOverspeeding
+        val useDarkNavIcons = !isVelox && !isLandscape && !uiState.isOverspeeding
 
         if (!view.isInEditMode) {
             SideEffect {
@@ -232,70 +331,193 @@ fun SpeedometerScreen(
             }
         }
 
-        when {
-            isLandscape -> {
-                KecepatanLandscapeScreen(
-                    uiState = uiState,
-                    onSnoozeAlarm = onSnoozeAlarm,
-                    onUnsnoozeAlarm = onUnsnoozeAlarm,
-                    onToggleUnit = onToggleUnit,
-                    onOpenAlarmTabInPortrait = {
-                        val idx = LANDSCAPE_QUICK_PRESETS.indexOf(uiState.speedLimitKmh)
-                        val nextPreset = LANDSCAPE_QUICK_PRESETS[(idx + 1) % LANDSCAPE_QUICK_PRESETS.size]
-                        onSpeedLimitChange(nextPreset)
-                    },
-                    onGpsActionClick = onGpsActionClick,
-                )
+        if (isVelox) {
+            // Page 1: VELOX GPS Tactical Dark UI (8 Portrait & Landscape Screens + HUD)
+            val effectiveTab = if (uiState.isOverspeeding && !uiState.isAlarmSnoozed && uiState.selectedTab != RambuTab.HUD) {
+                RambuTab.KECEPATAN
+            } else {
+                uiState.selectedTab
             }
 
-            uiState.showPermissionOnboarding -> {
-                IzinLokasiScreen(
-                    displaySpeedLimit = uiState.displaySpeedLimit,
-                    onAllowLocationClick = onAllowLocationClick,
-                    onLaterClick = onDismissOnboarding,
-                )
-            }
-
-            else -> {
-                // If overspeeding occurs while on another tab, automatically surface the emergency alarm screen
-                val effectiveTab = if (uiState.isOverspeeding && !uiState.isAlarmSnoozed) {
-                    RambuTab.KECEPATAN
-                } else {
-                    uiState.selectedTab
-                }
-
-                when (effectiveTab) {
-                    RambuTab.KECEPATAN -> {
-                        KecepatanPortraitScreen(
+            when (effectiveTab) {
+                RambuTab.KECEPATAN -> {
+                    if (isLandscape) {
+                        VeloxSpeedoLandscapeScreen(
                             uiState = uiState,
+                            nowMs = nowMs,
                             onSelectTab = onSelectTab,
-                            onSnoozeAlarm = onSnoozeAlarm,
-                            onUnsnoozeAlarm = onUnsnoozeAlarm,
+                            onToggleLandscapeMenu = onToggleLandscapeMenu,
+                            onSelectRightMode = onSelectRightMode,
+                            onToggleMapDarkTheme = onToggleMapDarkTheme,
+                            onLaunchGoogleMaps = onLaunchGoogleMaps,
+                            onLimitEnabledChange = onLimitEnabledChange,
+                            onSpeedLimitChange = onSpeedLimitChange,
+                            onSpeedLimitAdjust = onSpeedLimitAdjust,
+                            onSnooze30s = onSnoozeAlarm,
+                            onUnsnooze = onUnsnoozeAlarm,
+                            onRaiseLimitNextTier = onRaiseLimitNextTier,
+                            onToggleTripPause = onToggleTripPause,
+                            onToggleUnit = onToggleUnit,
+                            onGpsActionClick = onGpsActionClick,
+                        )
+                    } else {
+                        VeloxSpeedoPortraitScreen(
+                            uiState = uiState,
+                            nowMs = nowMs,
+                            onSelectTab = onSelectTab,
+                            onLimitEnabledChange = onLimitEnabledChange,
+                            onSpeedLimitAdjust = onSpeedLimitAdjust,
+                            onSnooze30s = onSnoozeAlarm,
+                            onUnsnooze = onUnsnoozeAlarm,
+                            onRaiseLimitNextTier = onRaiseLimitNextTier,
+                            onToggleTripPause = onToggleTripPause,
                             onToggleUnit = onToggleUnit,
                             onGpsActionClick = onGpsActionClick,
                         )
                     }
+                }
 
-                    RambuTab.ALARM -> {
-                        AturAlarmScreen(
+                RambuTab.ALARM -> {
+                    if (isLandscape) {
+                        VeloxSettingsLandscapeScreen(
                             uiState = uiState,
+                            nowMs = nowMs,
                             onSelectTab = onSelectTab,
+                            onToggleLandscapeMenu = onToggleLandscapeMenu,
+                            onLimitEnabledChange = onLimitEnabledChange,
                             onSpeedLimitChange = onSpeedLimitChange,
                             onSpeedLimitAdjust = onSpeedLimitAdjust,
-                            onCycleEarlyWarning = onCycleEarlyWarning,
-                            onCycleAlarmSound = onCycleAlarmSound,
+                            onSelectUnit = onSelectUnit,
+                            onCycleBuffer = onCycleBuffer,
+                            onCycleValidationDelay = onCycleValidationDelay,
+                            onToggleSound = onToggleSound,
                             onToggleVibration = onToggleVibration,
+                            onToggleTts = onToggleTts,
                             onToggleSimulation = onToggleSimulation,
                             onSimulatedSpeedChange = onSimulatedSpeedChange,
+                            onTestAlarmClick = onTestAlarm,
+                            onSwitchUiStyle = onSwitchUiStyle,
                         )
-                    }
-
-                    RambuTab.PERJALANAN -> {
-                        PerjalananScreen(
+                    } else {
+                        VeloxSettingsPortraitScreen(
                             uiState = uiState,
                             onSelectTab = onSelectTab,
-                            onResetTrip = onResetTrip,
+                            onLimitEnabledChange = onLimitEnabledChange,
+                            onSpeedLimitChange = onSpeedLimitChange,
+                            onSpeedLimitAdjust = onSpeedLimitAdjust,
+                            onSelectUnit = onSelectUnit,
+                            onCycleBuffer = onCycleBuffer,
+                            onCycleValidationDelay = onCycleValidationDelay,
+                            onToggleSound = onToggleSound,
+                            onToggleVibration = onToggleVibration,
+                            onToggleTts = onToggleTts,
+                            onToggleSimulation = onToggleSimulation,
+                            onSimulatedSpeedChange = onSimulatedSpeedChange,
+                            onTestAlarmClick = onTestAlarm,
+                            onSwitchUiStyle = onSwitchUiStyle,
                         )
+                    }
+                }
+
+                RambuTab.PERJALANAN -> {
+                    if (isLandscape) {
+                        VeloxHistoryLandscapeScreen(
+                            uiState = uiState,
+                            nowMs = nowMs,
+                            onSelectTab = onSelectTab,
+                            onToggleLandscapeMenu = onToggleLandscapeMenu,
+                            onExportGpxClick = onExportGpx,
+                            onResetTripClick = onResetTrip,
+                        )
+                    } else {
+                        VeloxHistoryPortraitScreen(
+                            uiState = uiState,
+                            onSelectTab = onSelectTab,
+                            onExportGpxClick = onExportGpx,
+                            onResetTripClick = onResetTrip,
+                        )
+                    }
+                }
+
+                RambuTab.HUD -> {
+                    VeloxHudScreen(
+                        uiState = uiState,
+                        isLandscape = isLandscape,
+                        onToggleMirror = onToggleHudMirror,
+                        onSelectTab = onSelectTab,
+                    )
+                }
+            }
+        } else {
+            // Page 2: Claude - Rambu UI (preserved & 1-tap switchable)
+            when {
+                isLandscape -> {
+                    KecepatanLandscapeScreen(
+                        uiState = uiState,
+                        onSnoozeAlarm = onSnoozeAlarm,
+                        onUnsnoozeAlarm = onUnsnoozeAlarm,
+                        onToggleUnit = onToggleUnit,
+                        onOpenAlarmTabInPortrait = {
+                            val idx = LANDSCAPE_QUICK_PRESETS.indexOf(uiState.speedLimitKmh)
+                            val nextPreset = LANDSCAPE_QUICK_PRESETS[(idx + 1) % LANDSCAPE_QUICK_PRESETS.size]
+                            onSpeedLimitChange(nextPreset)
+                        },
+                        onGpsActionClick = onGpsActionClick,
+                        onSelectRightMode = onSelectRightMode,
+                        onToggleMapDarkTheme = onToggleMapDarkTheme,
+                        onLaunchGoogleMaps = onLaunchGoogleMaps,
+                    )
+                }
+
+                uiState.showPermissionOnboarding -> {
+                    IzinLokasiScreen(
+                        displaySpeedLimit = uiState.displaySpeedLimit,
+                        onAllowLocationClick = onAllowLocationClick,
+                        onLaterClick = onDismissOnboarding,
+                    )
+                }
+
+                else -> {
+                    val effectiveTab = if (uiState.isOverspeeding && !uiState.isAlarmSnoozed) {
+                        RambuTab.KECEPATAN
+                    } else {
+                        uiState.selectedTab
+                    }
+
+                    when (effectiveTab) {
+                        RambuTab.ALARM -> {
+                            AturAlarmScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onSpeedLimitChange = onSpeedLimitChange,
+                                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                                onCycleEarlyWarning = onCycleEarlyWarning,
+                                onCycleAlarmSound = onCycleAlarmSound,
+                                onToggleVibration = onToggleVibration,
+                                onToggleSimulation = onToggleSimulation,
+                                onSimulatedSpeedChange = onSimulatedSpeedChange,
+                                onSwitchUiStyle = onSwitchUiStyle,
+                            )
+                        }
+
+                        RambuTab.PERJALANAN -> {
+                            PerjalananScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onResetTrip = onResetTrip,
+                            )
+                        }
+
+                        else -> {
+                            KecepatanPortraitScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onSnoozeAlarm = onSnoozeAlarm,
+                                onUnsnoozeAlarm = onUnsnoozeAlarm,
+                                onToggleUnit = onToggleUnit,
+                                onGpsActionClick = onGpsActionClick,
+                            )
+                        }
                     }
                 }
             }

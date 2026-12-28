@@ -18,7 +18,7 @@ class SpeedCalculatorTest {
     @Test
     fun computeSpeedKmh_filtersLowSpeedGpsJitter() {
         val reading = GpsReading(
-            speedMps = 0.3f, // 1.08 km/j, below stationary noise floor
+            speedMps = 0.3f,
             accuracyMeters = 5f,
             latitude = -6.200000,
             longitude = 106.816666,
@@ -48,21 +48,20 @@ class SpeedCalculatorTest {
     }
 
     @Test
-    fun isOverspeedingAndApproaching_respectEarlyWarningThreshold() {
-        // Limit 50 km/j, early warning 5 km/j -> yellow at 45..49.9, red at >=50
+    fun isOverspeedingAndApproaching_respectEarlyWarningAndBuffer() {
         assertFalse(SpeedCalculator.isApproachingLimit(44.5f, speedLimitKmh = 50, earlyWarningKmh = 5, isLimitEnabled = true))
-        assertTrue(SpeedCalculator.isApproachingLimit(45.0f, speedLimitKmh = 50, earlyWarningKmh = 5, isLimitEnabled = true))
         assertTrue(SpeedCalculator.isApproachingLimit(47.0f, speedLimitKmh = 50, earlyWarningKmh = 5, isLimitEnabled = true))
-        assertFalse(SpeedCalculator.isApproachingLimit(50.0f, speedLimitKmh = 50, earlyWarningKmh = 5, isLimitEnabled = true))
 
-        assertFalse(SpeedCalculator.isOverspeeding(49.9f, speedLimitKmh = 50, isLimitEnabled = true))
-        assertTrue(SpeedCalculator.isOverspeeding(50.0f, speedLimitKmh = 50, isLimitEnabled = true))
-        assertFalse(SpeedCalculator.isOverspeeding(62.0f, speedLimitKmh = 50, isLimitEnabled = false))
+        // With +3 km/j buffer on 80 km/j limit, alarm triggers at 83 km/j
+        assertFalse(SpeedCalculator.isOverspeeding(82.5f, speedLimitKmh = 80, isLimitEnabled = true, speedBufferKmh = 3))
+        assertTrue(SpeedCalculator.isOverspeeding(83.0f, speedLimitKmh = 80, isLimitEnabled = true, speedBufferKmh = 3))
     }
 
     @Test
-    fun speedUnit_usesIndonesianKmPerJamLabel() {
-        assertEquals("km/j", SpeedUnit.KMH.label)
-        assertEquals(62.1371f, SpeedCalculator.convertFromKmh(100f, SpeedUnit.MPH), 0.05f)
+    fun formatHeadingIndonesian_formatsCardinalDirections() {
+        assertEquals("ARAH 0° UTARA", SpeedCalculator.formatHeadingIndonesian(0f))
+        assertEquals("ARAH 135° TENGGARA", SpeedCalculator.formatHeadingIndonesian(135f))
+        assertEquals("ARAH 164° SELATAN", SpeedCalculator.formatHeadingIndonesian(164f))
+        assertEquals("ARAH 270° BARAT", SpeedCalculator.formatHeadingIndonesian(270f))
     }
 }

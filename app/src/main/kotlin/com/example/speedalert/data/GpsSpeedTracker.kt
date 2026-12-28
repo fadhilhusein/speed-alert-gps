@@ -2,10 +2,12 @@ package com.example.speedalert.data
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import com.example.speedalert.domain.GpsReading
 import com.example.speedalert.domain.GpsStatus
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.callbackFlow
 sealed interface GpsTrackerEvent {
     data class StatusChanged(val status: GpsStatus) : GpsTrackerEvent
     data class ReadingReceived(val reading: GpsReading) : GpsTrackerEvent
+    data class SatellitesChanged(val usedInFix: Int, val visible: Int) : GpsTrackerEvent
 }
 
 class GpsSpeedTracker(context: Context) {
@@ -30,6 +33,7 @@ class GpsSpeedTracker(context: Context) {
 
     @SuppressLint("MissingPermission")
     fun observeGpsUpdates(): Flow<GpsTrackerEvent> = callbackFlow {
+        val mainHandler = Handler(Looper.getMainLooper())
         val gpsEnabled = isGpsProviderEnabled()
         trySend(
             GpsTrackerEvent.StatusChanged(
@@ -45,6 +49,8 @@ class GpsSpeedTracker(context: Context) {
                     latitude = location.latitude,
                     longitude = location.longitude,
                     timestampMs = if (location.time > 0L) location.time else System.currentTimeMillis(),
+                    altitudeMeters = if (location.hasAltitude()) location.altitude else null,
+                    bearingDegrees = if (location.hasBearing()) location.bearing else null,
                 )
                 trySend(GpsTrackerEvent.ReadingReceived(reading))
             }
@@ -62,8 +68,17 @@ class GpsSpeedTracker(context: Context) {
             }
 
             @Deprecated("Deprecated in Android API 29")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {
-                // Handled via onProviderEnabled / onProviderDisabled
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+        }
+
+        val gnssCallback = object : GnssStatus.Callback() {
+            override fun onSatelliteStatusChanged(status: GnssStatus) {
+                var used = 0
+                val total = status.satelliteCount
+                for (i in 0 until total) {
+                    if (status.usedInFix(i)) used++
+                }
+                trySend(GpsTrackerEvent.SatellitesChanged(usedInFix = used, visible = total))
             }
         }
 
@@ -76,6 +91,10 @@ class GpsSpeedTracker(context: Context) {
                     listener,
                     Looper.getMainLooper(),
                 )
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    locationManager.registerGnssStatusCallback(gnssCallback, mainHandler)
+                }
             } else {
                 trySend(GpsTrackerEvent.StatusChanged(GpsStatus.GPS_DISABLED))
             }
@@ -87,6 +106,7 @@ class GpsSpeedTracker(context: Context) {
 
         awaitClose {
             runCatching { locationManager.removeUpdates(listener) }
+            runCatching { locationManager.unregisterGnssStatusCallback(gnssCallback) }
         }
     }
 

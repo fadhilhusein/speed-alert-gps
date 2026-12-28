@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,12 +60,15 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.ui.theme.OverpassFontFamily
 import com.example.speedalert.ui.theme.RambuColors
+import com.example.speedalert.ui.velox.GoogleMapsDockSlotCard
+import com.example.speedalert.ui.velox.LiveGpsMapCard
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -441,6 +445,9 @@ fun KecepatanLandscapeScreen(
     onToggleUnit: () -> Unit,
     onOpenAlarmTabInPortrait: () -> Unit,
     onGpsActionClick: () -> Unit,
+    onSelectRightMode: (LandscapeRightMode) -> Unit = {},
+    onToggleMapDarkTheme: () -> Unit = {},
+    onLaunchGoogleMaps: () -> Unit = {},
 ) {
     val isOverspeed = uiState.isOverspeeding
     val isApproaching = uiState.isApproachingLimit
@@ -618,20 +625,18 @@ fun KecepatanLandscapeScreen(
             )
         }
 
-        // Foreground 2-column content above the bottom ruler
-        val heroFontSp = (maxHeight.value * 0.54f).coerceIn(130f, 224f).sp
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 66.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            // Left half: GPS Status + Giant Speed Number + Unit
+        // Foreground content above the bottom ruler (supports Split-Screen, Integrated Map, GMaps Dock, or Full Info)
+        val isAndroidSplitScreenWindow = maxWidth < 540.dp
+        val isMapOrDockMode = !isAndroidSplitScreenWindow && uiState.landscapeRightMode != LandscapeRightMode.CONTROLS_PANEL
+        val (statusTitle, statusDetail) = resolveDrivingStatusCopy(uiState)
+
+        if (isAndroidSplitScreenWindow) {
+            val splitFontSp = (maxHeight.value * 0.40f).coerceIn(88f, 150f).sp
             Column(
                 modifier = Modifier
-                    .weight(0.54f)
-                    .fillMaxHeight(),
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 64.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 GpsStatusHeader(
@@ -640,64 +645,31 @@ fun KecepatanLandscapeScreen(
                     onClick = onGpsActionClick,
                 )
 
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                ) {
+                Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = if (hasSpeed) uiState.displaySpeed.toString() else "--",
                         style = TextStyle(
                             fontFamily = OverpassFontFamily,
                             fontWeight = FontWeight.Black,
-                            fontSize = heroFontSp,
-                            lineHeight = heroFontSp,
-                            letterSpacing = (-6).sp,
+                            fontSize = splitFontSp,
+                            lineHeight = splitFontSp,
+                            letterSpacing = (-4).sp,
                             fontFeatureSettings = "tnum",
                             color = fgColor,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         maxLines = 1,
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = uiState.speedUnit.label,
                         fontFamily = OverpassFontFamily,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 32.sp,
+                        fontSize = 24.sp,
                         color = fgColor,
                         modifier = Modifier
-                            .padding(bottom = 22.dp)
+                            .padding(bottom = 14.dp)
                             .clickable(onClick = onToggleUnit),
-                    )
-                }
-            }
-
-            // Right half: Status Title & Detail + Trip Stats OR Mute Alarm Button
-            val (statusTitle, statusDetail) = resolveDrivingStatusCopy(uiState)
-            Column(
-                modifier = Modifier
-                    .weight(0.46f)
-                    .fillMaxHeight()
-                    .padding(top = 24.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text(
-                        text = statusTitle,
-                        fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 36.sp,
-                        lineHeight = 40.sp,
-                        color = fgColor,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = statusDetail,
-                        fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 19.sp,
-                        lineHeight = 25.sp,
-                        color = fgColor,
                     )
                 }
 
@@ -706,37 +678,257 @@ fun KecepatanLandscapeScreen(
                         isSnoozed = uiState.isAlarmSnoozed,
                         onSnooze = onSnoozeAlarm,
                         onUnsnooze = onUnsnoozeAlarm,
+                        compact = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    Row(
+                    Text(
+                        text = "$statusTitle • $statusDetail",
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = fgColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            val heroFontSp = if (isMapOrDockMode) {
+                (maxHeight.value * 0.36f).coerceIn(86f, 144f).sp
+            } else {
+                (maxHeight.value * 0.54f).coerceIn(130f, 224f).sp
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 66.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Top Row: GPS Status on Left + Collapse/Map Switcher Pill on Right
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GpsStatusHeader(
+                        uiState = uiState,
+                        fgColor = fgColor,
+                        onClick = onGpsActionClick,
+                    )
+                    RambuLandscapeModeSwitcher(
+                        selectedMode = uiState.landscapeRightMode,
+                        fgColor = fgColor,
+                        onSelectMode = onSelectRightMode,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    // Left column: compacts to 37% when right side displays Map or Google Maps Dock
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            .weight(if (isMapOrDockMode) 0.37f else 0.54f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        TripMetricItem(
-                            value = formatRambuDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel),
-                            label = "Jarak",
-                            valueColor = fgColor,
-                            labelColor = fgColor.copy(alpha = 0.85f),
-                            modifier = Modifier.weight(1f),
-                        )
-                        TripMetricItem(
-                            value = "${uiState.displayAverageSpeed} ${uiState.speedUnit.label}",
-                            label = "Rata-rata",
-                            valueColor = fgColor,
-                            labelColor = fgColor.copy(alpha = 0.85f),
-                            modifier = Modifier.weight(1f),
-                        )
-                        TripMetricItem(
-                            value = "${uiState.displayMaxSpeed} ${uiState.speedUnit.label}",
-                            label = "Tertinggi",
-                            valueColor = fgColor,
-                            labelColor = fgColor.copy(alpha = 0.85f),
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (isMapOrDockMode) {
+                            Text(
+                                text = statusTitle,
+                                fontFamily = OverpassFontFamily,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 22.sp,
+                                color = fgColor,
+                                maxLines = 1,
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.height(2.dp))
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            modifier = Modifier.padding(bottom = if (isMapOrDockMode) 2.dp else 8.dp),
+                        ) {
+                            Text(
+                                text = if (hasSpeed) uiState.displaySpeed.toString() else "--",
+                                style = TextStyle(
+                                    fontFamily = OverpassFontFamily,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = heroFontSp,
+                                    lineHeight = heroFontSp,
+                                    letterSpacing = if (isMapOrDockMode) (-4).sp else (-6).sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = fgColor,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                                maxLines = 1,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = uiState.speedUnit.label,
+                                fontFamily = OverpassFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = if (isMapOrDockMode) 22.sp else 32.sp,
+                                color = fgColor,
+                                modifier = Modifier
+                                    .padding(bottom = if (isMapOrDockMode) 12.dp else 22.dp)
+                                    .clickable(onClick = onToggleUnit),
+                            )
+                        }
+
+                        if (isMapOrDockMode && isOverspeed) {
+                            MuteAlarmButton(
+                                isSnoozed = uiState.isAlarmSnoozed,
+                                onSnooze = onSnoozeAlarm,
+                                onUnsnooze = onUnsnoozeAlarm,
+                                compact = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
+
+                    // Right column: Integrated Map, Google Maps Empty Dock, or Full Status & Trip Metrics
+                    when (uiState.landscapeRightMode) {
+                        LandscapeRightMode.INTEGRATED_MAP -> {
+                            LiveGpsMapCard(
+                                uiState = uiState,
+                                onToggleDarkTheme = onToggleMapDarkTheme,
+                                onLaunchGoogleMapsAdjacent = onLaunchGoogleMaps,
+                                modifier = Modifier
+                                    .weight(0.63f)
+                                    .fillMaxHeight(),
+                            )
+                        }
+
+                        LandscapeRightMode.GMAPS_DOCK -> {
+                            GoogleMapsDockSlotCard(
+                                isOverspeed = isOverspeed,
+                                onLaunchGoogleMapsAdjacent = onLaunchGoogleMaps,
+                                onSwitchToIntegratedMap = { onSelectRightMode(LandscapeRightMode.INTEGRATED_MAP) },
+                                modifier = Modifier
+                                    .weight(0.63f)
+                                    .fillMaxHeight(),
+                            )
+                        }
+
+                        LandscapeRightMode.CONTROLS_PANEL -> {
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.46f)
+                                    .fillMaxHeight()
+                                    .padding(top = 8.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column {
+                                    Text(
+                                        text = statusTitle,
+                                        fontFamily = OverpassFontFamily,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 36.sp,
+                                        lineHeight = 40.sp,
+                                        color = fgColor,
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = statusDetail,
+                                        fontFamily = OverpassFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 19.sp,
+                                        lineHeight = 25.sp,
+                                        color = fgColor,
+                                    )
+                                }
+
+                                if (isOverspeed) {
+                                    MuteAlarmButton(
+                                        isSnoozed = uiState.isAlarmSnoozed,
+                                        onSnooze = onSnoozeAlarm,
+                                        onUnsnooze = onUnsnoozeAlarm,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        TripMetricItem(
+                                            value = formatRambuDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel),
+                                            label = "Jarak",
+                                            valueColor = fgColor,
+                                            labelColor = fgColor.copy(alpha = 0.85f),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TripMetricItem(
+                                            value = "${uiState.displayAverageSpeed} ${uiState.speedUnit.label}",
+                                            label = "Rata-rata",
+                                            valueColor = fgColor,
+                                            labelColor = fgColor.copy(alpha = 0.85f),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TripMetricItem(
+                                            value = "${uiState.displayMaxSpeed} ${uiState.speedUnit.label}",
+                                            label = "Tertinggi",
+                                            valueColor = fgColor,
+                                            labelColor = fgColor.copy(alpha = 0.85f),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RambuLandscapeModeSwitcher(
+    selectedMode: LandscapeRightMode,
+    fgColor: Color,
+    onSelectMode: (LandscapeRightMode) -> Unit,
+) {
+    val options = listOf(
+        LandscapeRightMode.INTEGRATED_MAP to "Peta Live",
+        LandscapeRightMode.GMAPS_DOCK to "Slot GMaps",
+        LandscapeRightMode.CONTROLS_PANEL to "Info Teks",
+    )
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Black.copy(alpha = 0.22f),
+        border = BorderStroke(1.dp, fgColor.copy(alpha = 0.35f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            options.forEach { (mode, label) ->
+                val active = selectedMode == mode
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (active) RambuColors.White else Color.Transparent)
+                        .clickable(role = Role.Tab) { onSelectMode(mode) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp,
+                        color = if (active) RambuColors.Ink else fgColor,
+                    )
                 }
             }
         }
@@ -790,14 +982,16 @@ private fun MuteAlarmButton(
     isSnoozed: Boolean,
     onSnooze: () -> Unit,
     onUnsnooze: () -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val corner = if (compact) 14.dp else 20.dp
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(corner),
         color = RambuColors.White,
         modifier = modifier
-            .height(84.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(if (compact) 46.dp else 84.dp)
+            .clip(RoundedCornerShape(corner))
             .clickable(
                 role = Role.Button,
                 onClick = if (isSnoozed) onUnsnooze else onSnooze,
@@ -808,20 +1002,26 @@ private fun MuteAlarmButton(
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = if (compact) 10.dp else 16.dp),
         ) {
             Icon(
                 imageVector = if (isSnoozed) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
                 contentDescription = null,
                 tint = RambuColors.Ink,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(if (compact) 20.dp else 30.dp),
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(if (compact) 8.dp else 12.dp))
             Text(
-                text = if (isSnoozed) "Nyalakan alarm lagi" else "Senyapkan alarm",
+                text = if (isSnoozed) {
+                    if (compact) "Nyalakan alarm" else "Nyalakan alarm lagi"
+                } else {
+                    "Senyapkan alarm"
+                },
                 fontFamily = OverpassFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 23.sp,
+                fontSize = if (compact) 15.sp else 23.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = RambuColors.Ink,
             )
         }

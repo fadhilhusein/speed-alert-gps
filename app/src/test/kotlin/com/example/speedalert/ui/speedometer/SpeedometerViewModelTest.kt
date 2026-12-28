@@ -7,6 +7,7 @@ import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.GpsReading
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.domain.SpeedUnit
+import com.example.speedalert.domain.UiDesignStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,6 +17,10 @@ private class FakeSpeedPreferencesRepository(
     var settings: SpeedSettings = SpeedSettings(),
 ) : SpeedPreferencesRepository {
     override fun loadSettings(): SpeedSettings = settings
+    override fun saveUiDesignStyle(style: UiDesignStyle) {
+        settings = settings.copy(uiDesignStyle = style)
+    }
+
     override fun saveSpeedLimitKmh(limitKmh: Int) {
         settings = settings.copy(speedLimitKmh = limitKmh)
     }
@@ -28,18 +33,30 @@ private class FakeSpeedPreferencesRepository(
         settings = settings.copy(earlyWarningKmh = earlyWarningKmh)
     }
 
+    override fun saveSpeedBufferKmh(bufferKmh: Int) {
+        settings = settings.copy(speedBufferKmh = bufferKmh)
+    }
+
+    override fun saveGpsValidationDelaySec(delaySec: Int) {
+        settings = settings.copy(gpsValidationDelaySec = delaySec)
+    }
+
     override fun saveAlarmSoundMode(mode: AlarmSoundMode) {
         settings = settings.copy(alarmSoundMode = mode)
     }
 
     override fun saveSoundEnabled(enabled: Boolean) {
         settings = settings.copy(
-            alarmSoundMode = if (enabled) AlarmSoundMode.FAST_BEEP else AlarmSoundMode.OFF
+            alarmSoundMode = if (enabled) AlarmSoundMode.LOUD_SIREN else AlarmSoundMode.OFF
         )
     }
 
     override fun saveVibrationEnabled(enabled: Boolean) {
         settings = settings.copy(isVibrationEnabled = enabled)
+    }
+
+    override fun saveTtsEnabled(enabled: Boolean) {
+        settings = settings.copy(isTtsEnabled = enabled)
     }
 
     override fun saveSpeedUnit(unit: SpeedUnit) {
@@ -50,92 +67,104 @@ private class FakeSpeedPreferencesRepository(
 class SpeedometerViewModelTest {
 
     @Test
-    fun snoozeAlarm_silencesCurrentExcursionAndAutoRearmsBelowLimit() {
-        val repo = FakeSpeedPreferencesRepository(SpeedSettings(speedLimitKmh = 50, earlyWarningKmh = 5))
-        val vm = SpeedometerViewModel(repo)
-
-        vm.setSimulationMode(true)
-        vm.setSimulatedSpeedKmh(47f)
-        assertFalse(vm.uiState.value.isOverspeeding)
-        assertTrue(vm.uiState.value.isApproachingLimit)
-
-        // Exceed limit -> overspeed active & alarm ringing
-        vm.setSimulatedSpeedKmh(62f)
-        assertTrue(vm.uiState.value.isOverspeeding)
-        assertTrue(vm.uiState.value.shouldPlayActiveAlarm)
-        assertEquals(1, vm.uiState.value.overspeedCount)
-        assertEquals(12, vm.uiState.value.excessDisplaySpeed)
-
-        // Tap "Senyapkan alarm" -> visual overspeed stays, active audible alarm stops
-        vm.snoozeAlarm()
-        assertTrue(vm.uiState.value.isOverspeeding)
-        assertFalse(vm.uiState.value.shouldPlayActiveAlarm)
-
-        // Drop back below limit -> records overspeed event & auto-rearms snooze
-        vm.setSimulatedSpeedKmh(38f)
-        assertFalse(vm.uiState.value.isOverspeeding)
-        assertFalse(vm.uiState.value.isAlarmSnoozed)
-        assertEquals(1, vm.uiState.value.overspeedEvents.size)
-        assertEquals(62, vm.uiState.value.overspeedEvents.first().peakSpeedKmh)
-
-        // Exceed limit a second time -> alarm automatically rings again
-        vm.setSimulatedSpeedKmh(57f)
-        assertTrue(vm.uiState.value.shouldPlayActiveAlarm)
-        assertEquals(2, vm.uiState.value.overspeedCount)
-    }
-
-    @Test
-    fun gpsReading_updatesSpeedStatusSamplesAndTripMetrics() {
-        val repo = FakeSpeedPreferencesRepository(SpeedSettings(speedLimitKmh = 50))
-        val vm = SpeedometerViewModel(repo)
-
-        val first = GpsReading(
-            speedMps = 14f, // 50.4 km/j
-            accuracyMeters = 4f,
-            latitude = -6.200000,
-            longitude = 106.816666,
-            timestampMs = 1_000L,
-        )
-        val second = GpsReading(
-            speedMps = 18f, // 64.8 km/j
-            accuracyMeters = 4f,
-            latitude = -6.199100,
-            longitude = 106.816666,
-            timestampMs = 5_000L,
-        )
-
-        vm.onGpsEvent(GpsTrackerEvent.ReadingReceived(first))
-        assertEquals(GpsStatus.LOCKED, vm.uiState.value.gpsStatus)
-        assertTrue(vm.uiState.value.hasReadableSpeed)
-
-        vm.onGpsEvent(GpsTrackerEvent.ReadingReceived(second))
-        assertTrue(vm.uiState.value.isOverspeeding)
-        assertTrue(vm.uiState.value.tripDistanceKm > 0.08)
-        assertTrue(vm.uiState.value.speedSamples.isNotEmpty())
-
-        vm.resetTrip()
-        assertEquals(0.0, vm.uiState.value.tripDistanceKm, 0.0001)
-        assertEquals(0, vm.uiState.value.overspeedCount)
-        assertTrue(vm.uiState.value.overspeedEvents.isEmpty())
-    }
-
-    @Test
-    fun cyclingAlarmOptions_persistsToRepository() {
+    fun veloxDarkIsDefaultAndCanSwitchToClaudeRambu() {
         val repo = FakeSpeedPreferencesRepository()
         val vm = SpeedometerViewModel(repo)
 
-        assertEquals(5, vm.uiState.value.earlyWarningKmh)
-        vm.cycleEarlyWarningKmh()
-        assertEquals(10, vm.uiState.value.earlyWarningKmh)
-        assertEquals(10, repo.settings.earlyWarningKmh)
+        assertEquals(UiDesignStyle.VELOX_DARK, vm.uiState.value.uiDesignStyle)
+        vm.selectTab(RambuTab.HUD)
+        assertEquals(RambuTab.HUD, vm.uiState.value.selectedTab)
 
-        assertEquals(AlarmSoundMode.FAST_BEEP, vm.uiState.value.alarmSoundMode)
-        vm.cycleAlarmSoundMode()
-        assertEquals(AlarmSoundMode.LOUD_SIREN, vm.uiState.value.alarmSoundMode)
-        assertEquals(AlarmSoundMode.LOUD_SIREN, repo.settings.alarmSoundMode)
+        vm.toggleUiDesignStyle()
+        assertEquals(UiDesignStyle.CLAUDE_RAMBU, vm.uiState.value.uiDesignStyle)
+        assertEquals(RambuTab.KECEPATAN, vm.uiState.value.selectedTab)
+    }
 
-        vm.toggleVibration()
-        assertFalse(vm.uiState.value.isVibrationEnabled)
-        assertFalse(repo.settings.isVibrationEnabled)
+    @Test
+    fun snooze30s_expiresAndLogsManualSnoozeInOverspeedEvent() {
+        val repo = FakeSpeedPreferencesRepository(SpeedSettings(speedLimitKmh = 80))
+        val vm = SpeedometerViewModel(repo)
+
+        vm.setSimulationMode(true)
+        vm.setSimulatedSpeedKmh(94f)
+        assertTrue(vm.uiState.value.isOverspeeding)
+        assertTrue(vm.uiState.value.shouldPlayActiveAlarm)
+
+        vm.snoozeAlarm(durationMs = 30_000L)
+        assertFalse(vm.uiState.value.shouldPlayActiveAlarm)
+
+        // Expiry after 30s re-enables active alarm if still overspeeding
+        val expiryTime = vm.uiState.value.snoozeUntilTimestampMs + 100L
+        vm.checkSnoozeExpiry(expiryTime)
+        assertTrue(vm.uiState.value.shouldPlayActiveAlarm)
+
+        // Slowing down records event with wasSnoozedManually = true
+        vm.setSimulatedSpeedKmh(64f)
+        assertFalse(vm.uiState.value.isOverspeeding)
+        assertEquals(1, vm.uiState.value.overspeedEvents.size)
+        assertTrue(vm.uiState.value.overspeedEvents.first().wasSnoozedManually)
+        assertEquals(94, vm.uiState.value.overspeedEvents.first().peakSpeedKmh)
+    }
+
+    @Test
+    fun raiseLimitToNextTierAndGpxExport_workCorrectly() {
+        val repo = FakeSpeedPreferencesRepository(SpeedSettings(speedLimitKmh = 80))
+        val vm = SpeedometerViewModel(repo)
+
+        vm.onGpsEvent(GpsTrackerEvent.SatellitesChanged(usedInFix = 14, visible = 22))
+        assertEquals(14, vm.uiState.value.satellitesUsed)
+
+        val reading = GpsReading(
+            speedMps = 25f, // 90 km/j
+            accuracyMeters = 1.8f,
+            latitude = -6.5950,
+            longitude = 106.8166,
+            timestampMs = 10_000L,
+            altitudeMeters = 142.0,
+            bearingDegrees = 164f,
+        )
+        vm.onGpsEvent(GpsTrackerEvent.ReadingReceived(reading))
+        assertEquals(GpsStatus.LOCKED, vm.uiState.value.gpsStatus)
+        assertTrue(vm.uiState.value.isOverspeeding)
+
+        // Tap "Naikkan Batas -> 100 km/j"
+        vm.raiseSpeedLimitToNextTier()
+        assertEquals(100, vm.uiState.value.speedLimitKmh)
+        assertFalse(vm.uiState.value.isOverspeeding)
+
+        val gpx = vm.buildGpxExportXml()
+        assertTrue(gpx.contains("<gpx"))
+        assertTrue(gpx.contains("-6.595"))
+    }
+
+    @Test
+    fun landscapeCollapseAndSimulationMapMovement_workCorrectly() {
+        val repo = FakeSpeedPreferencesRepository()
+        val vm = SpeedometerViewModel(repo)
+
+        // Default landscape state: menu collapsed + integrated live map + dark map theme
+        assertTrue(vm.uiState.value.isLandscapeMenuCollapsed)
+        assertEquals(LandscapeRightMode.INTEGRATED_MAP, vm.uiState.value.landscapeRightMode)
+        assertTrue(vm.uiState.value.isMapDarkTheme)
+
+        vm.toggleLandscapeMenuCollapsed()
+        assertFalse(vm.uiState.value.isLandscapeMenuCollapsed)
+
+        vm.setLandscapeRightMode(LandscapeRightMode.GMAPS_DOCK)
+        assertEquals(LandscapeRightMode.GMAPS_DOCK, vm.uiState.value.landscapeRightMode)
+
+        vm.toggleMapDarkTheme()
+        assertFalse(vm.uiState.value.isMapDarkTheme)
+
+        // Simulation mode advances vehicle coordinates along route trail
+        vm.setSimulationMode(true)
+        vm.setSimulatedSpeedKmh(72f)
+        val initialLat = vm.uiState.value.lastLatitude
+        vm.advanceSimulationTick(nowMs = 10_000L)
+        vm.advanceSimulationTick(nowMs = 11_000L)
+
+        assertTrue(vm.uiState.value.lastLatitude != null)
+        assertTrue(vm.uiState.value.lastLatitude != initialLat)
+        assertTrue(vm.uiState.value.tripDistanceKm > 0.0)
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.UnfoldMore
@@ -92,6 +93,7 @@ fun AturAlarmScreen(
     onToggleVibration: () -> Unit,
     onToggleSimulation: (Boolean) -> Unit,
     onSimulatedSpeedChange: (Float) -> Unit,
+    onSwitchUiStyle: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -384,6 +386,14 @@ fun AturAlarmScreen(
                         }
                     }
                 }
+
+                AlarmOptionChevronRow(
+                    icon = Icons.Rounded.Palette,
+                    title = "Gaya tampilan",
+                    subtitle = "Pindah ke desain Velox Dark (Page 1)",
+                    valueText = "Rambu",
+                    onClick = onSwitchUiStyle,
+                )
             }
         }
 
