@@ -2,15 +2,7 @@ package com.example.speedalert.ui.velox
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
-import android.graphics.Path as AndroidPath
-import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
-import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,42 +32,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.speedalert.ui.map.DEFAULT_JAKARTA_LAT
+import com.example.speedalert.ui.map.DEFAULT_JAKARTA_LON
+import com.example.speedalert.ui.map.LiveGpsMapCanvas
+import com.example.speedalert.ui.map.LiveMapPalette
+import com.example.speedalert.ui.map.OSM_ATTRIBUTION
+import com.example.speedalert.ui.map.rememberLiveMapController
 import com.example.speedalert.ui.speedometer.SpeedometerUiState
 import com.example.speedalert.ui.theme.DmSansFontFamily
 import com.example.speedalert.ui.theme.IbmPlexMonoFontFamily
 import com.example.speedalert.ui.theme.SpaceGroteskFontFamily
 import com.example.speedalert.ui.theme.VeloxColors
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.CustomZoomButtonsController
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polyline
-import java.io.File
 import java.util.Locale
 
-private const val DEFAULT_JAKARTA_LAT = -6.2088
-private const val DEFAULT_JAKARTA_LON = 106.8456
 
 /**
  * Native embedded live GPS road map (OSMDroid) with dark/day cockpit tiles,
@@ -89,68 +66,8 @@ fun LiveGpsMapCard(
     onLaunchGoogleMapsAdjacent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    var followGps by remember { mutableStateOf(true) }
-
-    val activeLat = uiState.lastLatitude ?: DEFAULT_JAKARTA_LAT
-    val activeLon = uiState.lastLongitude ?: DEFAULT_JAKARTA_LON
+    val mapController = rememberLiveMapController()
     val hasRealOrSimCoords = uiState.lastLatitude != null && uiState.lastLongitude != null
-
-    val darkTileFilter = remember { createDarkCockpitTileColorFilter() }
-    val safeVehicleDrawable = remember(context) { createVehicleArrowDrawable(context, isOverspeed = false) }
-    val dangerVehicleDrawable = remember(context) { createVehicleArrowDrawable(context, isOverspeed = true) }
-
-    val mapView = remember(context) {
-        ensureOsmDroidConfigured(context)
-        MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            controller.setZoom(16.5)
-            controller.setCenter(GeoPoint(activeLat, activeLon))
-            setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_MOVE && event.pointerCount >= 1) {
-                    followGps = false
-                }
-                false
-            }
-        }
-    }
-
-    val routePolyline = remember(mapView) {
-        Polyline(mapView).apply {
-            outlinePaint.strokeWidth = 10f
-            outlinePaint.strokeCap = Paint.Cap.ROUND
-            outlinePaint.strokeJoin = Paint.Join.ROUND
-            outlinePaint.isAntiAlias = true
-            mapView.overlays.add(this)
-        }
-    }
-
-    val vehicleMarker = remember(mapView) {
-        Marker(mapView).apply {
-            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            infoWindow = null
-            mapView.overlays.add(this)
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, mapView) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            runCatching { mapView.onDetach() }
-        }
-    }
 
     val borderColor = if (uiState.isOverspeeding) VeloxColors.StatusDanger else VeloxColors.BorderStrong
 
@@ -161,43 +78,22 @@ fun LiveGpsMapCard(
         modifier = modifier,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AndroidView(
-                factory = { mapView },
-                update = { view ->
-                    view.overlayManager.tilesOverlay.setColorFilter(
-                        if (uiState.isMapDarkTheme) darkTileFilter else null
-                    )
-
-                    val currentGeo = GeoPoint(activeLat, activeLon)
-                    vehicleMarker.position = currentGeo
-                    vehicleMarker.icon = if (uiState.isOverspeeding) dangerVehicleDrawable else safeVehicleDrawable
-                    vehicleMarker.rotation = -(uiState.bearingDegrees ?: 0f)
-
-                    val trailPoints = uiState.speedSamples.mapNotNull { sample ->
-                        if (sample.latitude != null && sample.longitude != null) {
-                            GeoPoint(sample.latitude, sample.longitude)
-                        } else {
-                            null
-                        }
-                    }
-                    if (trailPoints.size >= 2) {
-                        routePolyline.setPoints(trailPoints)
-                        routePolyline.outlinePaint.color = if (uiState.isOverspeeding) {
-                            android.graphics.Color.parseColor("#EF4444")
-                        } else {
-                            android.graphics.Color.parseColor("#10B981")
-                        }
-                        routePolyline.isEnabled = true
-                    } else {
-                        routePolyline.isEnabled = false
-                    }
-
-                    if (followGps) {
-                        view.controller.animateTo(currentGeo)
-                    }
-                    view.invalidate()
-                },
+            LiveGpsMapCanvas(
+                uiState = uiState,
+                controller = mapController,
+                palette = VeloxMapPalette,
                 modifier = Modifier.fillMaxSize(),
+            )
+
+            Text(
+                text = OSM_ATTRIBUTION,
+                fontFamily = DmSansFontFamily,
+                fontSize = 10.sp,
+                color = VeloxColors.TextPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .background(VeloxColors.BgCanvas.copy(alpha = 0.7f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
 
             // Top Map Overlay Bar: Live Coordinate Pill + "Google Maps ↗" Launcher
@@ -227,7 +123,7 @@ fun LiveGpsMapCard(
                         )
                         Text(
                             text = if (hasRealOrSimCoords) {
-                                String.format(Locale.US, "%.4f, %.4f", activeLat, activeLon)
+                                String.format(Locale.US, "%.4f, %.4f", uiState.lastLatitude, uiState.lastLongitude)
                             } else {
                                 "Menunggu posisi GPS..."
                             },
@@ -287,23 +183,20 @@ fun LiveGpsMapCard(
                 MapControlFab(
                     icon = Icons.Rounded.MyLocation,
                     contentDescription = "Ikuti posisi GPS",
-                    highlighted = followGps,
-                    onClick = {
-                        followGps = true
-                        mapView.controller.animateTo(GeoPoint(activeLat, activeLon))
-                    },
+                    highlighted = mapController.followGps,
+                    onClick = mapController::recenter,
                 )
                 MapControlFab(
                     icon = Icons.Rounded.Add,
                     contentDescription = "Perbesar peta",
                     highlighted = false,
-                    onClick = { mapView.controller.zoomIn() },
+                    onClick = mapController::zoomIn,
                 )
                 MapControlFab(
                     icon = Icons.Rounded.Remove,
                     contentDescription = "Perkecil peta",
                     highlighted = false,
-                    onClick = { mapView.controller.zoomOut() },
+                    onClick = mapController::zoomOut,
                 )
             }
         }
@@ -493,70 +386,14 @@ fun launchGoogleMapsAdjacentOrFallback(
     }
 }
 
-private fun ensureOsmDroidConfigured(context: Context) {
-    val appCtx = context.applicationContext
-    val baseDir = File(appCtx.cacheDir, "osmdroid").apply { mkdirs() }
-    val tileDir = File(baseDir, "tiles").apply { mkdirs() }
-    Configuration.getInstance().apply {
-        userAgentValue = appCtx.packageName
-        osmdroidBasePath = baseDir
-        osmdroidTileCache = tileDir
-    }
-}
-
-private fun createDarkCockpitTileColorFilter(): ColorMatrixColorFilter {
+private val VeloxMapPalette = LiveMapPalette(
+    safe = 0xFF10B981.toInt(),
+    danger = 0xFFEF4444.toInt(),
     // Invert luminance and tint subtly toward deep slate-navy (#0F172A) for night cockpit clarity
-    val matrix = ColorMatrix(
-        floatArrayOf(
-            -0.82f, 0f, 0f, 0f, 218f,
-            0f, -0.80f, 0f, 0f, 222f,
-            0f, 0f, -0.74f, 0f, 232f,
-            0f, 0f, 0f, 1f, 0f,
-        )
-    )
-    return ColorMatrixColorFilter(matrix)
-}
-
-private fun createVehicleArrowDrawable(context: Context, isOverspeed: Boolean): BitmapDrawable {
-    val sizePx = (44f * context.resources.displayMetrics.density).toInt().coerceAtLeast(64)
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(bitmap)
-    val cx = sizePx / 2f
-    val cy = sizePx / 2f
-    val r = sizePx * 0.42f
-
-    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (isOverspeed) android.graphics.Color.parseColor("#55EF4444") else android.graphics.Color.parseColor("#4410B981")
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(cx, cy, r * 1.1f, haloPaint)
-
-    val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (isOverspeed) android.graphics.Color.parseColor("#EF4444") else android.graphics.Color.parseColor("#10B981")
-        style = Paint.Style.FILL
-    }
-    canvas.drawCircle(cx, cy, r * 0.78f, circlePaint)
-
-    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        style = Paint.Style.STROKE
-        strokeWidth = sizePx * 0.06f
-    }
-    canvas.drawCircle(cx, cy, r * 0.78f, ringPaint)
-
-    // North-pointing navigation arrow inside puck
-    val arrowPath = AndroidPath().apply {
-        moveTo(cx, cy - r * 0.46f)
-        lineTo(cx + r * 0.34f, cy + r * 0.36f)
-        lineTo(cx, cy + r * 0.18f)
-        lineTo(cx - r * 0.34f, cy + r * 0.36f)
-        close()
-    }
-    val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        style = Paint.Style.FILL
-    }
-    canvas.drawPath(arrowPath, arrowPaint)
-
-    return BitmapDrawable(context.resources, bitmap)
-}
+    darkTileMatrix = floatArrayOf(
+        -0.82f, 0f, 0f, 0f, 218f,
+        0f, -0.80f, 0f, 0f, 222f,
+        0f, 0f, -0.74f, 0f, 232f,
+        0f, 0f, 0f, 1f, 0f,
+    ),
+)

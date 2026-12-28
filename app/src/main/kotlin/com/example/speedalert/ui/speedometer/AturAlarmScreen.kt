@@ -13,15 +13,22 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,8 +39,10 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Warning
@@ -60,6 +69,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
@@ -93,7 +103,9 @@ fun AturAlarmScreen(
     onToggleVibration: () -> Unit,
     onToggleSimulation: (Boolean) -> Unit,
     onSimulatedSpeedChange: (Float) -> Unit,
-    onSwitchUiStyle: () -> Unit = {},
+    onToggleTts: () -> Unit,
+    onCycleBuffer: () -> Unit,
+    onSwitchUiStyle: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -154,31 +166,11 @@ fun AturAlarmScreen(
                             outerSize = signSize,
                         )
 
-                        Row(
-                            modifier = Modifier
-                                .width(212.dp)
-                                .padding(bottom = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            StepperSquareButton(
-                                icon = Icons.Rounded.Remove,
-                                contentDescription = "Kurangi batas 5 km/j",
-                                onClick = { onSpeedLimitAdjust(-5) },
-                            )
-                            Text(
-                                text = uiState.speedUnit.label,
-                                fontFamily = OverpassFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 22.sp,
-                                color = RambuColors.Ink,
-                            )
-                            StepperSquareButton(
-                                icon = Icons.Rounded.Add,
-                                contentDescription = "Tambah batas 5 km/j",
-                                onClick = { onSpeedLimitAdjust(5) },
-                            )
-                        }
+                        LimitStepper(
+                            uiState = uiState,
+                            onSpeedLimitAdjust = onSpeedLimitAdjust,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
                     }
                 }
 
@@ -195,211 +187,409 @@ fun AturAlarmScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 4 Road Type Presets ("Permukiman 30", "Kota 50", "Antarkota 80", "Tol 100")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ROAD_PRESETS.forEach { preset ->
-                    val selected = uiState.speedLimitKmh == preset.speedKmh
-                    val displayVal = SpeedCalculator
-                        .convertFromKmh(preset.speedKmh.toFloat(), uiState.speedUnit)
-                        .roundToInt()
-
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) RambuColors.Green else RambuColors.White,
-                        border = BorderStroke(
-                            width = 2.dp,
-                            color = if (selected) RambuColors.Green else RambuColors.Line,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(68.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.Button) { onSpeedLimitChange(preset.speedKmh) },
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Text(
-                                text = displayVal.toString(),
-                                style = TextStyle(
-                                    fontFamily = OverpassFontFamily,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 24.sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = if (selected) RambuColors.White else RambuColors.Ink,
-                                ),
-                            )
-                            Text(
-                                text = preset.label,
-                                fontFamily = OverpassFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = if (selected) RambuColors.White else RambuColors.Muted,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
+            RoadPresetsRow(
+                uiState = uiState,
+                onSpeedLimitChange = onSpeedLimitChange,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // White Alarm Options List matching Screen 6
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(RambuColors.White),
-            ) {
-                val earlyWarningText = if (uiState.earlyWarningKmh <= 0) {
-                    "Mati"
-                } else {
-                    val converted = SpeedCalculator
-                        .convertFromKmh(uiState.earlyWarningKmh.toFloat(), uiState.speedUnit)
-                        .roundToInt()
-                        .coerceAtLeast(1)
-                    "$converted ${uiState.speedUnit.label}"
-                }
-
-                AlarmOptionChevronRow(
-                    icon = Icons.Rounded.Warning,
-                    title = "Peringatan awal",
-                    subtitle = "Layar kuning sebelum batas",
-                    valueText = earlyWarningText,
-                    onClick = onCycleEarlyWarning,
-                )
-
-                AlarmOptionChevronRow(
-                    icon = if (uiState.alarmSoundMode == AlarmSoundMode.OFF) {
-                        Icons.AutoMirrored.Rounded.VolumeOff
-                    } else {
-                        Icons.AutoMirrored.Rounded.VolumeUp
-                    },
-                    title = "Suara alarm",
-                    subtitle = "Berulang sampai melambat",
-                    valueText = uiState.alarmSoundMode.label,
-                    onClick = onCycleAlarmSound,
-                )
-
-                AlarmOptionSwitchRow(
-                    icon = Icons.Rounded.Vibration,
-                    title = "Getar",
-                    subtitle = "Saat melewati batas",
-                    checked = uiState.isVibrationEnabled,
-                    onCheckedChange = { onToggleVibration() },
-                )
-
-                // Indoor Simulation Mode Option for instant testing of all Rambu states
-                AlarmOptionSwitchRow(
-                    icon = Icons.Rounded.Science,
-                    title = "Mode simulasi",
-                    subtitle = "Uji tampilan & bunyi alarm tanpa jalan",
-                    checked = uiState.isSimulationMode,
-                    onCheckedChange = onToggleSimulation,
-                )
-
-                AnimatedVisibility(visible = uiState.isSimulationMode) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(RambuColors.Surface.copy(alpha = 0.6f))
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Kecepatan uji: ${uiState.displaySpeed} ${uiState.speedUnit.label}",
-                                fontFamily = OverpassFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp,
-                                color = RambuColors.Ink,
-                            )
-                            Text(
-                                text = "Lihat layar →",
-                                fontFamily = OverpassFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.sp,
-                                color = RambuColors.Green,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSelectTab(RambuTab.KECEPATAN) }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
-
-                        Slider(
-                            value = uiState.simulatedSpeedKmh,
-                            onValueChange = onSimulatedSpeedChange,
-                            valueRange = 0f..140f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = RambuColors.Green,
-                                activeTrackColor = RambuColors.Green,
-                                inactiveTrackColor = RambuColors.Line,
-                            ),
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SimPresetChip(
-                                label = "Aman",
-                                bgColor = RambuColors.Green,
-                                textColor = RambuColors.White,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    onSimulatedSpeedChange((uiState.speedLimitKmh - 12).coerceAtLeast(10).toFloat())
-                                    onSelectTab(RambuTab.KECEPATAN)
-                                },
-                            )
-                            SimPresetChip(
-                                label = "Hampir",
-                                bgColor = RambuColors.Yellow,
-                                textColor = RambuColors.Ink,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    val warn = uiState.earlyWarningKmh.coerceAtLeast(3)
-                                    onSimulatedSpeedChange((uiState.speedLimitKmh - warn + 1).coerceAtLeast(5).toFloat())
-                                    onSelectTab(RambuTab.KECEPATAN)
-                                },
-                            )
-                            SimPresetChip(
-                                label = "Lewat batas",
-                                bgColor = RambuColors.RedFill,
-                                textColor = RambuColors.White,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    onSimulatedSpeedChange((uiState.speedLimitKmh + 12).coerceAtMost(140).toFloat())
-                                    onSelectTab(RambuTab.KECEPATAN)
-                                },
-                            )
-                        }
-                    }
-                }
-
-                AlarmOptionChevronRow(
-                    icon = Icons.Rounded.Palette,
-                    title = "Gaya tampilan",
-                    subtitle = "Pindah ke desain Velox Dark (Page 1)",
-                    valueText = "Rambu",
-                    onClick = onSwitchUiStyle,
-                )
-            }
+            AlarmOptionsList(
+                uiState = uiState,
+                onSelectTab = onSelectTab,
+                onCycleEarlyWarning = onCycleEarlyWarning,
+                onCycleAlarmSound = onCycleAlarmSound,
+                onToggleVibration = onToggleVibration,
+                onToggleTts = onToggleTts,
+                onCycleBuffer = onCycleBuffer,
+                onToggleSimulation = onToggleSimulation,
+                onSimulatedSpeedChange = onSimulatedSpeedChange,
+                onSwitchUiStyle = onSwitchUiStyle,
+            )
         }
 
         RambuTabBar(
             selectedTab = uiState.selectedTab,
             onSelectTab = onSelectTab,
+        )
+    }
+}
+
+/**
+ * Landscape version of Screen 6: limit controls on the left, alarm options on the right.
+ */
+@Composable
+fun AturAlarmLandscapeScreen(
+    uiState: SpeedometerUiState,
+    onSelectTab: (RambuTab) -> Unit,
+    onToggleLandscapeMenu: () -> Unit,
+    onSpeedLimitChange: (Int) -> Unit,
+    onSpeedLimitAdjust: (Int) -> Unit,
+    onCycleEarlyWarning: () -> Unit,
+    onCycleAlarmSound: () -> Unit,
+    onToggleVibration: () -> Unit,
+    onToggleTts: () -> Unit,
+    onCycleBuffer: () -> Unit,
+    onToggleSimulation: (Boolean) -> Unit,
+    onSimulatedSpeedChange: (Float) -> Unit,
+    onSwitchUiStyle: () -> Unit,
+) {
+    RambuLandscapeScaffold(
+        selectedTab = RambuTab.ALARM,
+        isRailCollapsed = uiState.isLandscapeMenuCollapsed,
+        topStripColor = RambuColors.Surface,
+        onSelectTab = onSelectTab,
+        onToggleRail = onToggleLandscapeMenu,
+    ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(RambuColors.Surface)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    .padding(top = 8.dp, bottom = 12.dp),
+            ) {
+                Text(
+                    text = "Batas alarm",
+                    fontFamily = OverpassFontFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 26.sp,
+                    color = RambuColors.Ink,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(start = 20.dp, top = 6.dp, bottom = 10.dp),
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val signSize = min(maxWidth * 0.8f, maxHeight - 72.dp).coerceIn(72.dp, 190.dp)
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            RambuLimitSign(limitValue = uiState.displaySpeedLimit, outerSize = signSize)
+                            LimitStepper(uiState = uiState, onSpeedLimitAdjust = onSpeedLimitAdjust)
+                        }
+                    }
+                    InteractiveZoneRuler(
+                        speedLimitKmh = uiState.speedLimitKmh,
+                        earlyWarningKmh = uiState.earlyWarningKmh,
+                        onSpeedLimitChange = onSpeedLimitChange,
+                        modifier = Modifier
+                            .width(126.dp)
+                            .fillMaxHeight(),
+                    )
+                }
+                RoadPresetsRow(
+                    uiState = uiState,
+                    onSpeedLimitChange = onSpeedLimitChange,
+                    compact = true,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(RambuColors.White)
+                    .verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
+                    ),
+            ) {
+                AlarmOptionsList(
+                    uiState = uiState,
+                    onSelectTab = onSelectTab,
+                    onCycleEarlyWarning = onCycleEarlyWarning,
+                    onCycleAlarmSound = onCycleAlarmSound,
+                    onToggleVibration = onToggleVibration,
+                    onToggleTts = onToggleTts,
+                    onCycleBuffer = onCycleBuffer,
+                    onToggleSimulation = onToggleSimulation,
+                    onSimulatedSpeedChange = onSimulatedSpeedChange,
+                    onSwitchUiStyle = onSwitchUiStyle,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LimitStepper(
+    uiState: SpeedometerUiState,
+    onSpeedLimitAdjust: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .widthIn(max = 212.dp)
+            .fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepperSquareButton(
+            icon = Icons.Rounded.Remove,
+            contentDescription = "Kurangi batas 5 km/j",
+            onClick = { onSpeedLimitAdjust(-5) },
+        )
+        Text(
+            text = uiState.speedUnit.label,
+            fontFamily = OverpassFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 22.sp,
+            color = RambuColors.Ink,
+        )
+        StepperSquareButton(
+            icon = Icons.Rounded.Add,
+            contentDescription = "Tambah batas 5 km/j",
+            onClick = { onSpeedLimitAdjust(5) },
+        )
+    }
+}
+
+/** Road type presets: Permukiman 30, Kota 50, Antarkota 80, Tol 100. */
+@Composable
+private fun RoadPresetsRow(
+    uiState: SpeedometerUiState,
+    onSpeedLimitChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+    ) {
+        ROAD_PRESETS.forEach { preset ->
+            val selected = uiState.speedLimitKmh == preset.speedKmh
+            val displayVal = SpeedCalculator
+                .convertFromKmh(preset.speedKmh.toFloat(), uiState.speedUnit)
+                .roundToInt()
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (selected) RambuColors.Green else RambuColors.White,
+                border = BorderStroke(
+                    width = 2.dp,
+                    color = if (selected) RambuColors.Green else RambuColors.Line,
+                ),
+                modifier = Modifier
+                    // Long labels get more room when the row is narrow
+                    .weight(if (compact && preset.label.length > 8) 1.2f else 1f)
+                    .height(if (compact) 56.dp else 68.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(role = Role.Button) { onSpeedLimitChange(preset.speedKmh) },
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Text(
+                        text = displayVal.toString(),
+                        style = TextStyle(
+                            fontFamily = OverpassFontFamily,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 24.sp,
+                            fontFeatureSettings = "tnum",
+                            color = if (selected) RambuColors.White else RambuColors.Ink,
+                        ),
+                    )
+                    Text(
+                        text = preset.label,
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (compact) 11.sp else 13.sp,
+                        color = if (selected) RambuColors.White else RambuColors.Muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** White list of alarm options from Screen 6, shared by portrait and landscape. */
+@Composable
+private fun AlarmOptionsList(
+    uiState: SpeedometerUiState,
+    onSelectTab: (RambuTab) -> Unit,
+    onCycleEarlyWarning: () -> Unit,
+    onCycleAlarmSound: () -> Unit,
+    onToggleVibration: () -> Unit,
+    onToggleTts: () -> Unit,
+    onCycleBuffer: () -> Unit,
+    onToggleSimulation: (Boolean) -> Unit,
+    onSimulatedSpeedChange: (Float) -> Unit,
+    onSwitchUiStyle: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(RambuColors.White),
+    ) {
+        val earlyWarningText = if (uiState.earlyWarningKmh <= 0) {
+            "Mati"
+        } else {
+            val converted = SpeedCalculator
+                .convertFromKmh(uiState.earlyWarningKmh.toFloat(), uiState.speedUnit)
+                .roundToInt()
+                .coerceAtLeast(1)
+            "$converted ${uiState.speedUnit.label}"
+        }
+
+        AlarmOptionChevronRow(
+            icon = Icons.Rounded.Warning,
+            title = "Peringatan awal",
+            subtitle = "Layar kuning sebelum batas",
+            valueText = earlyWarningText,
+            onClick = onCycleEarlyWarning,
+        )
+
+        AlarmOptionChevronRow(
+            icon = if (uiState.alarmSoundMode == AlarmSoundMode.OFF) {
+                Icons.AutoMirrored.Rounded.VolumeOff
+            } else {
+                Icons.AutoMirrored.Rounded.VolumeUp
+            },
+            title = "Suara alarm",
+            subtitle = "Berulang sampai melambat",
+            valueText = uiState.alarmSoundMode.label,
+            onClick = onCycleAlarmSound,
+        )
+
+        AlarmOptionSwitchRow(
+            icon = Icons.Rounded.Vibration,
+            title = "Getar",
+            subtitle = "Saat melewati batas",
+            checked = uiState.isVibrationEnabled,
+            onCheckedChange = { onToggleVibration() },
+        )
+
+        AlarmOptionSwitchRow(
+            icon = Icons.Rounded.RecordVoiceOver,
+            title = "Peringatan suara",
+            subtitle = "Ucapan Bahasa Indonesia saat lewat batas",
+            checked = uiState.isTtsEnabled,
+            onCheckedChange = { onToggleTts() },
+        )
+
+        AlarmOptionChevronRow(
+            icon = Icons.Rounded.Tune,
+            title = "Toleransi",
+            subtitle = "Alarm berbunyi mulai ${uiState.displayTriggerSpeed} ${uiState.speedUnit.label}",
+            valueText = "+${uiState.displayTriggerSpeed - uiState.displaySpeedLimit} ${uiState.speedUnit.label}",
+            onClick = onCycleBuffer,
+        )
+
+        // Indoor Simulation Mode Option for instant testing of all Rambu states
+        AlarmOptionSwitchRow(
+            icon = Icons.Rounded.Science,
+            title = "Mode simulasi",
+            subtitle = "Uji tampilan & bunyi alarm tanpa jalan",
+            checked = uiState.isSimulationMode,
+            onCheckedChange = onToggleSimulation,
+        )
+
+        AnimatedVisibility(visible = uiState.isSimulationMode) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(RambuColors.Surface.copy(alpha = 0.6f))
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Kecepatan uji: ${uiState.displaySpeed} ${uiState.speedUnit.label}",
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.sp,
+                        color = RambuColors.Ink,
+                    )
+                    Text(
+                        text = "Lihat layar →",
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        color = RambuColors.Green,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSelectTab(RambuTab.KECEPATAN) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+
+                Slider(
+                    value = uiState.simulatedSpeedKmh,
+                    onValueChange = onSimulatedSpeedChange,
+                    valueRange = 0f..140f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = RambuColors.Green,
+                        activeTrackColor = RambuColors.Green,
+                        inactiveTrackColor = RambuColors.Line,
+                    ),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SimPresetChip(
+                        label = "Aman",
+                        bgColor = RambuColors.Green,
+                        textColor = RambuColors.White,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onSimulatedSpeedChange((uiState.speedLimitKmh - 12).coerceAtLeast(10).toFloat())
+                            onSelectTab(RambuTab.KECEPATAN)
+                        },
+                    )
+                    SimPresetChip(
+                        label = "Hampir",
+                        bgColor = RambuColors.Yellow,
+                        textColor = RambuColors.Ink,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val warn = uiState.earlyWarningKmh.coerceAtLeast(3)
+                            onSimulatedSpeedChange((uiState.speedLimitKmh - warn + 1).coerceAtLeast(5).toFloat())
+                            onSelectTab(RambuTab.KECEPATAN)
+                        },
+                    )
+                    SimPresetChip(
+                        label = "Lewat batas",
+                        bgColor = RambuColors.RedFill,
+                        textColor = RambuColors.White,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onSimulatedSpeedChange((uiState.speedLimitKmh + 12).coerceAtMost(140).toFloat())
+                            onSelectTab(RambuTab.KECEPATAN)
+                        },
+                    )
+                }
+            }
+        }
+
+        AlarmOptionChevronRow(
+            icon = Icons.Rounded.Palette,
+            title = "Gaya tampilan",
+            subtitle = "Pindah ke Velox Dark, ada mode HUD",
+            valueText = "Rambu",
+            onClick = onSwitchUiStyle,
         )
     }
 }
@@ -599,9 +789,9 @@ private fun AlarmOptionChevronRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(74.dp)
+                .heightIn(min = 74.dp)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -657,9 +847,9 @@ private fun AlarmOptionSwitchRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(74.dp)
+                .heightIn(min = 74.dp)
                 .clickable { onCheckedChange(!checked) }
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {

@@ -7,7 +7,7 @@ import com.example.speedalert.domain.SpeedUnit
 import com.example.speedalert.domain.UiDesignStyle
 
 data class SpeedSettings(
-    val uiDesignStyle: UiDesignStyle = UiDesignStyle.VELOX_DARK,
+    val uiDesignStyle: UiDesignStyle = UiDesignStyle.CLAUDE_RAMBU,
     val speedLimitKmh: Int = SharedPrefsSpeedRepository.DEFAULT_SPEED_LIMIT_KMH,
     val isLimitEnabled: Boolean = true,
     val earlyWarningKmh: Int = SharedPrefsSpeedRepository.DEFAULT_EARLY_WARNING_KMH,
@@ -42,8 +42,8 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override fun loadSettings(): SpeedSettings {
-        val styleName = prefs.getString(KEY_UI_DESIGN_STYLE, UiDesignStyle.VELOX_DARK.name)
-        val style = UiDesignStyle.entries.firstOrNull { it.name == styleName } ?: UiDesignStyle.VELOX_DARK
+        val styleName = prefs.getString(KEY_UI_DESIGN_STYLE, UiDesignStyle.CLAUDE_RAMBU.name)
+        val style = UiDesignStyle.entries.firstOrNull { it.name == styleName } ?: UiDesignStyle.CLAUDE_RAMBU
 
         val unitName = prefs.getString(KEY_SPEED_UNIT, SpeedUnit.KMH.name)
         val unit = SpeedUnit.entries.firstOrNull { it.name == unitName } ?: SpeedUnit.KMH
@@ -123,7 +123,7 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
 
     companion object {
         private const val PREFS_NAME = "speed_alert_prefs"
-        private const val KEY_UI_DESIGN_STYLE = "ui_design_style_v2"
+        private const val KEY_UI_DESIGN_STYLE = "ui_design_style_v3"
         private const val KEY_SPEED_LIMIT_KMH = "speed_limit_kmh"
         private const val KEY_LIMIT_ENABLED = "limit_enabled"
         private const val KEY_EARLY_WARNING_KMH = "early_warning_kmh"

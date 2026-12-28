@@ -37,11 +37,11 @@ enum class LandscapeRightMode(val shortLabel: String) {
 }
 
 data class SpeedometerUiState(
-    val uiDesignStyle: UiDesignStyle = UiDesignStyle.VELOX_DARK,
+    val uiDesignStyle: UiDesignStyle = UiDesignStyle.CLAUDE_RAMBU,
     val selectedTab: RambuTab = RambuTab.KECEPATAN,
     val isLandscapeMenuCollapsed: Boolean = true,
     val landscapeRightMode: LandscapeRightMode = LandscapeRightMode.INTEGRATED_MAP,
-    val isMapDarkTheme: Boolean = true,
+    val isMapDarkTheme: Boolean = false,
     val isHudMirrored: Boolean = false,
     val hasLocationPermission: Boolean = false,
     val hasDismissedPermissionScreen: Boolean = false,
@@ -169,6 +169,7 @@ class SpeedometerViewModel(
     private val _uiState = MutableStateFlow(
         SpeedometerUiState(
             uiDesignStyle = initialSettings.uiDesignStyle,
+            isMapDarkTheme = initialSettings.uiDesignStyle == UiDesignStyle.VELOX_DARK,
             speedLimitKmh = initialSettings.speedLimitKmh,
             isLimitEnabled = initialSettings.isLimitEnabled,
             earlyWarningKmh = initialSettings.earlyWarningKmh,
@@ -200,7 +201,12 @@ class SpeedometerViewModel(
             } else {
                 state.selectedTab
             }
-            state.copy(uiDesignStyle = style, selectedTab = safeTab)
+            state.copy(
+                uiDesignStyle = style,
+                selectedTab = safeTab,
+                // Each style starts with the map theme that matches its own colors
+                isMapDarkTheme = style == UiDesignStyle.VELOX_DARK,
+            )
         }
     }
 

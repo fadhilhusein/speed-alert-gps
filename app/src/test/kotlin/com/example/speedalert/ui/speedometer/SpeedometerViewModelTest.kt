@@ -67,11 +67,16 @@ private class FakeSpeedPreferencesRepository(
 class SpeedometerViewModelTest {
 
     @Test
-    fun veloxDarkIsDefaultAndCanSwitchToClaudeRambu() {
+    fun claudeRambuIsDefaultAndCanSwitchToVelox() {
         val repo = FakeSpeedPreferencesRepository()
         val vm = SpeedometerViewModel(repo)
 
+        assertEquals(UiDesignStyle.CLAUDE_RAMBU, vm.uiState.value.uiDesignStyle)
+        assertFalse(vm.uiState.value.isMapDarkTheme)
+
+        vm.toggleUiDesignStyle()
         assertEquals(UiDesignStyle.VELOX_DARK, vm.uiState.value.uiDesignStyle)
+        assertTrue(vm.uiState.value.isMapDarkTheme)
         vm.selectTab(RambuTab.HUD)
         assertEquals(RambuTab.HUD, vm.uiState.value.selectedTab)
 
@@ -142,10 +147,10 @@ class SpeedometerViewModelTest {
         val repo = FakeSpeedPreferencesRepository()
         val vm = SpeedometerViewModel(repo)
 
-        // Default landscape state: menu collapsed + integrated live map + dark map theme
+        // Default landscape state: menu collapsed + integrated live map + day map theme
         assertTrue(vm.uiState.value.isLandscapeMenuCollapsed)
         assertEquals(LandscapeRightMode.INTEGRATED_MAP, vm.uiState.value.landscapeRightMode)
-        assertTrue(vm.uiState.value.isMapDarkTheme)
+        assertFalse(vm.uiState.value.isMapDarkTheme)
 
         vm.toggleLandscapeMenuCollapsed()
         assertFalse(vm.uiState.value.isLandscapeMenuCollapsed)
@@ -154,7 +159,7 @@ class SpeedometerViewModelTest {
         assertEquals(LandscapeRightMode.GMAPS_DOCK, vm.uiState.value.landscapeRightMode)
 
         vm.toggleMapDarkTheme()
-        assertFalse(vm.uiState.value.isMapDarkTheme)
+        assertTrue(vm.uiState.value.isMapDarkTheme)
 
         // Simulation mode advances vehicle coordinates along route trail
         vm.setSimulationMode(true)

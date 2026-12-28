@@ -7,8 +7,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 enum class UiDesignStyle(val label: String) {
-    VELOX_DARK("Velox Dark (Page 1)"),
-    CLAUDE_RAMBU("Rambu Jalan (Claude)"),
+    VELOX_DARK("Velox Dark"),
+    CLAUDE_RAMBU("Rambu Jalan"),
 }
 
 enum class SpeedUnit(val label: String, val longLabel: String, val distanceLabel: String, val kmhFactor: Float) {

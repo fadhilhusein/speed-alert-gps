@@ -10,7 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,17 +19,22 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GpsNotFixed
@@ -61,15 +65,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.ui.theme.OverpassFontFamily
 import com.example.speedalert.ui.theme.RambuColors
-import com.example.speedalert.ui.velox.GoogleMapsDockSlotCard
-import com.example.speedalert.ui.velox.LiveGpsMapCard
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -140,8 +145,6 @@ fun KecepatanPortraitScreen(
     }
 
     val fgColor = if (hasSpeed && isApproaching) RambuColors.Ink else RambuColors.White
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
 
     Column(
         modifier = Modifier
@@ -154,138 +157,18 @@ fun KecepatanPortraitScreen(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            val widthPx = with(density) { maxWidth.toPx() }
-            val heightPx = with(density) { maxHeight.toPx() }
-
-            // Ruler vertical bounds inside the driving field
-            val topInsetPx = with(density) { 86.dp.toPx() }
-            val bottomInsetPx = with(density) { (if (isOverspeed) 196.dp else 28.dp).toPx() }
-            val rulerTopY = topInsetPx.coerceAtMost(heightPx * 0.25f)
-            val rulerBottomY = (heightPx - bottomInsetPx).coerceAtLeast(rulerTopY + 120f)
-            val rulerSpanPx = (rulerBottomY - rulerTopY).coerceAtLeast(1f)
-
-            fun speedToY(value: Float): Float {
-                val frac = (value / maxScale.toFloat()).coerceIn(0f, 1f)
-                return rulerBottomY - frac * rulerSpanPx
-            }
-
-            val currentSpeedY = speedToY(animatedDisplaySpeed)
-            val limitY = speedToY(uiState.displaySpeedLimit.toFloat())
-
-            // Background Canvas: Rising Speed Level + Over Limit Band + Ticks + Scale Labels + Pointer
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                // 1. Rising Speed Level rectangle from currentSpeedY down to bottom of driving area
-                if (hasSpeed && animatedDisplaySpeed > 0.2f) {
-                    drawRect(
-                        color = levelFillColor,
-                        topLeft = Offset(0f, currentSpeedY),
-                        size = Size(size.width, (size.height - currentSpeedY).coerceAtLeast(0f)),
-                    )
-                }
-
-                // 2. Yellow Over Limit Band on the right edge between currentSpeedY and limitY
-                if (isOverspeed && uiState.isLimitEnabled && currentSpeedY < limitY) {
-                    val bandWidth = 36.dp.toPx()
-                    drawRect(
-                        color = RambuColors.YellowFill,
-                        topLeft = Offset(size.width - bandWidth, currentSpeedY),
-                        size = Size(bandWidth, limitY - currentSpeedY),
-                    )
-                }
-
-                // 3. Vertical speed ticks every 5 units (0..maxScale)
-                val majorWidth = 32.dp.toPx()
-                val majorHeight = 3.dp.toPx()
-                val minorWidth = 18.dp.toPx()
-                val minorHeight = 2.dp.toPx()
-
-                for (v in 0..maxScale step 5) {
-                    val y = speedToY(v.toFloat())
-                    val isMajor = v % 20 == 0
-                    val tw = if (isMajor) majorWidth else minorWidth
-                    val th = if (isMajor) majorHeight else minorHeight
-
-                    val inOverBand = isOverspeed &&
-                        uiState.isLimitEnabled &&
-                        v > uiState.displaySpeedLimit &&
-                        v <= uiState.displaySpeed
-                    val tickColor = if (inOverBand) RambuColors.Ink else fgColor
-
-                    drawRect(
-                        color = tickColor,
-                        topLeft = Offset(size.width - tw, y - th / 2f),
-                        size = Size(tw, th),
-                    )
-                }
-
-                // 4. Scale numbers (0, 20, 40, ..., maxScale) avoiding collision with RambuLimitSign
-                val scaleLabelRightX = size.width - 40.dp.toPx()
-                val signClearancePx = 46.dp.toPx()
-                for (v in 0..maxScale step 20) {
-                    val y = speedToY(v.toFloat())
-                    if (uiState.isLimitEnabled && abs(y - limitY) < signClearancePx) continue
-
-                    val layoutResult = textMeasurer.measure(
-                        text = v.toString(),
-                        style = TextStyle(
-                            fontFamily = OverpassFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = fgColor,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    )
-                    drawText(
-                        textLayoutResult = layoutResult,
-                        topLeft = Offset(
-                            x = scaleLabelRightX - layoutResult.size.width,
-                            y = y - layoutResult.size.height / 2f,
-                        ),
-                    )
-                }
-
-                // 5. Horizontal Limit Line on the right edge
-                if (uiState.isLimitEnabled) {
-                    val limitLineW = 42.dp.toPx()
-                    val limitLineH = 6.dp.toPx()
-                    drawRect(
-                        color = fgColor,
-                        topLeft = Offset(size.width - limitLineW, limitY - limitLineH / 2f),
-                        size = Size(limitLineW, limitLineH),
-                    )
-                }
-
-                // 6. Right-pointing triangular Speed Pointer
-                if (hasSpeed) {
-                    val ptrW = 16.dp.toPx()
-                    val ptrH = 20.dp.toPx()
-                    val ptrX = size.width - 52.dp.toPx()
-                    val path = Path().apply {
-                        moveTo(ptrX, currentSpeedY - ptrH / 2f)
-                        lineTo(ptrX + ptrW, currentSpeedY)
-                        lineTo(ptrX, currentSpeedY + ptrH / 2f)
-                        close()
-                    }
-                    drawPath(path = path, color = fgColor)
-                }
-            }
-
-            // Floating RambuLimitSign aligned to limitY on the vertical ruler (tap -> Alarm settings!)
-            if (uiState.isLimitEnabled) {
-                val signSize = 76.dp
-                val signSizePx = with(density) { signSize.toPx() }
-                val signX = (widthPx - with(density) { 114.dp.toPx() }).roundToInt()
-                val signY = (limitY - signSizePx / 2f)
-                    .coerceIn(with(density) { 44.dp.toPx() }, (heightPx - signSizePx - 8f).coerceAtLeast(44f))
-                    .roundToInt()
-
-                RambuLimitSign(
-                    limitValue = uiState.displaySpeedLimit,
-                    outerSize = signSize,
-                    onClick = { onSelectTab(RambuTab.ALARM) },
-                    modifier = Modifier.offset { IntOffset(signX, signY) },
-                )
-            }
+            VerticalSpeedField(
+                uiState = uiState,
+                animatedDisplaySpeed = animatedDisplaySpeed,
+                maxScale = maxScale,
+                levelFillColor = levelFillColor,
+                fgColor = fgColor,
+                topInset = 86.dp,
+                bottomInset = if (isOverspeed) 196.dp else 28.dp,
+                signSize = 76.dp,
+                signMinTop = 44.dp,
+                onSignClick = { onSelectTab(RambuTab.ALARM) },
+            )
 
             // Left foreground column: GPS Status + Giant Speed Readout + Status Message
             val heroFontSp = (maxHeight.value * 0.28f).coerceIn(136f, 212f).sp
@@ -432,36 +315,174 @@ fun KecepatanPortraitScreen(
 }
 
 /**
- * Landscape Live Speedometer implementing Screens 8 & 9 of Claude - Rambu:
- *  - 8 Landscape - Aman (Horizontal rising GreenFill + bottom horizontal ruler + right Status & Trip Stats)
- *  - 9 Landscape - Alarm (Flashing Red + horizontal RedFill + yellow Over Limit Band + Senyapkan alarm button)
- *  - Plus Warning (Yellow) and GPS Lost (Slate) landscape states.
+ * Rising speed level with the vertical ruler and the limit sign on the right edge
+ * (Screens 2 to 5). The portrait screen and the landscape driving panel share it.
  */
 @Composable
-fun KecepatanLandscapeScreen(
+private fun VerticalSpeedField(
     uiState: SpeedometerUiState,
-    onSnoozeAlarm: () -> Unit,
-    onUnsnoozeAlarm: () -> Unit,
-    onToggleUnit: () -> Unit,
-    onOpenAlarmTabInPortrait: () -> Unit,
-    onGpsActionClick: () -> Unit,
-    onSelectRightMode: (LandscapeRightMode) -> Unit = {},
-    onToggleMapDarkTheme: () -> Unit = {},
-    onLaunchGoogleMaps: () -> Unit = {},
+    animatedDisplaySpeed: Float,
+    maxScale: Int,
+    levelFillColor: Color,
+    fgColor: Color,
+    topInset: Dp,
+    bottomInset: Dp,
+    signSize: Dp,
+    signMinTop: Dp,
+    onSignClick: () -> Unit,
 ) {
+    val isOverspeed = uiState.isOverspeeding
+    val hasSpeed = uiState.hasReadableSpeed
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+
+        // Ruler vertical bounds inside the driving field
+        val topInsetPx = with(density) { topInset.toPx() }
+        val bottomInsetPx = with(density) { bottomInset.toPx() }
+        val rulerTopY = topInsetPx.coerceAtMost(heightPx * 0.25f)
+        val rulerBottomY = (heightPx - bottomInsetPx).coerceAtLeast(rulerTopY + 120f)
+        val rulerSpanPx = (rulerBottomY - rulerTopY).coerceAtLeast(1f)
+
+        fun speedToY(value: Float): Float {
+            val frac = (value / maxScale.toFloat()).coerceIn(0f, 1f)
+            return rulerBottomY - frac * rulerSpanPx
+        }
+
+        val currentSpeedY = speedToY(animatedDisplaySpeed)
+        val limitY = speedToY(uiState.displaySpeedLimit.toFloat())
+
+        // Rising Speed Level + Over Limit Band + Ticks + Scale Labels + Pointer
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            // 1. Rising Speed Level rectangle from currentSpeedY down to bottom of driving area
+            if (hasSpeed && animatedDisplaySpeed > 0.2f) {
+                drawRect(
+                    color = levelFillColor,
+                    topLeft = Offset(0f, currentSpeedY),
+                    size = Size(size.width, (size.height - currentSpeedY).coerceAtLeast(0f)),
+                )
+            }
+
+            // 2. Yellow Over Limit Band on the right edge between currentSpeedY and limitY
+            if (isOverspeed && uiState.isLimitEnabled && currentSpeedY < limitY) {
+                val bandWidth = 36.dp.toPx()
+                drawRect(
+                    color = RambuColors.YellowFill,
+                    topLeft = Offset(size.width - bandWidth, currentSpeedY),
+                    size = Size(bandWidth, limitY - currentSpeedY),
+                )
+            }
+
+            // 3. Vertical speed ticks every 5 units (0..maxScale)
+            val majorWidth = 32.dp.toPx()
+            val majorHeight = 3.dp.toPx()
+            val minorWidth = 18.dp.toPx()
+            val minorHeight = 2.dp.toPx()
+
+            for (v in 0..maxScale step 5) {
+                val y = speedToY(v.toFloat())
+                val isMajor = v % 20 == 0
+                val tw = if (isMajor) majorWidth else minorWidth
+                val th = if (isMajor) majorHeight else minorHeight
+
+                val inOverBand = isOverspeed &&
+                    uiState.isLimitEnabled &&
+                    v > uiState.displaySpeedLimit &&
+                    v <= uiState.displaySpeed
+                val tickColor = if (inOverBand) RambuColors.Ink else fgColor
+
+                drawRect(
+                    color = tickColor,
+                    topLeft = Offset(size.width - tw, y - th / 2f),
+                    size = Size(tw, th),
+                )
+            }
+
+            // 4. Scale numbers (0, 20, 40, ..., maxScale) avoiding collision with RambuLimitSign
+            val scaleLabelRightX = size.width - 40.dp.toPx()
+            val signClearancePx = 46.dp.toPx()
+            for (v in 0..maxScale step 20) {
+                val y = speedToY(v.toFloat())
+                if (uiState.isLimitEnabled && abs(y - limitY) < signClearancePx) continue
+
+                val layoutResult = textMeasurer.measure(
+                    text = v.toString(),
+                    style = TextStyle(
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = fgColor,
+                        fontFeatureSettings = "tnum",
+                    ),
+                )
+                drawText(
+                    textLayoutResult = layoutResult,
+                    topLeft = Offset(
+                        x = scaleLabelRightX - layoutResult.size.width,
+                        y = y - layoutResult.size.height / 2f,
+                    ),
+                )
+            }
+
+            // 5. Horizontal Limit Line on the right edge
+            if (uiState.isLimitEnabled) {
+                val limitLineW = 42.dp.toPx()
+                val limitLineH = 6.dp.toPx()
+                drawRect(
+                    color = fgColor,
+                    topLeft = Offset(size.width - limitLineW, limitY - limitLineH / 2f),
+                    size = Size(limitLineW, limitLineH),
+                )
+            }
+
+            // 6. Right-pointing triangular Speed Pointer
+            if (hasSpeed) {
+                val ptrW = 16.dp.toPx()
+                val ptrH = 20.dp.toPx()
+                val ptrX = size.width - 52.dp.toPx()
+                val path = Path().apply {
+                    moveTo(ptrX, currentSpeedY - ptrH / 2f)
+                    lineTo(ptrX + ptrW, currentSpeedY)
+                    lineTo(ptrX, currentSpeedY + ptrH / 2f)
+                    close()
+                }
+                drawPath(path = path, color = fgColor)
+            }
+        }
+
+        // Floating RambuLimitSign aligned to limitY on the vertical ruler (tap -> Alarm settings!)
+        if (uiState.isLimitEnabled) {
+            val signSizePx = with(density) { signSize.toPx() }
+            val signX = (widthPx - with(density) { (signSize + 38.dp).toPx() }).roundToInt()
+            val signY = (limitY - signSizePx / 2f)
+                .coerceIn(with(density) { signMinTop.toPx() }, (heightPx - signSizePx - 8f).coerceAtLeast(with(density) { signMinTop.toPx() }))
+                .roundToInt()
+
+            RambuLimitSign(
+                limitValue = uiState.displaySpeedLimit,
+                outerSize = signSize,
+                onClick = onSignClick,
+                modifier = Modifier.offset { IntOffset(signX, signY) },
+            )
+        }
+    }
+}
+
+/** Colors of the driving field for the current state (Aman, Hampir batas, Terlalu cepat, GPS hilang). */
+private data class DrivingFieldColors(
+    val background: Color,
+    val levelFill: Color,
+    val foreground: Color,
+)
+
+@Composable
+private fun rememberDrivingFieldColors(uiState: SpeedometerUiState): DrivingFieldColors {
     val isOverspeed = uiState.isOverspeeding
     val isApproaching = uiState.isApproachingLimit
     val hasSpeed = uiState.hasReadableSpeed
-
-    val maxScale = if (uiState.displaySpeedLimit > 125 || uiState.displaySpeed > 130) 180 else 140
-    val animatedDisplaySpeed by animateFloatAsState(
-        targetValue = if (hasSpeed) uiState.displaySpeed.toFloat().coerceIn(0f, maxScale.toFloat()) else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "landscapeSpeedLevel",
-    )
 
     val infiniteTransition = rememberInfiniteTransition(label = "landscapeRedFlash")
     val flashPhase by infiniteTransition.animateFloat(
@@ -499,14 +520,274 @@ fun KecepatanLandscapeScreen(
         else -> RambuColors.GreenFill
     }
 
-    val fgColor = if (hasSpeed && isApproaching) RambuColors.Ink else RambuColors.White
+    return DrivingFieldColors(
+        background = canvasBg,
+        levelFill = levelFillColor,
+        foreground = if (hasSpeed && isApproaching) RambuColors.Ink else RambuColors.White,
+    )
+}
+
+/**
+ * Landscape Live Speedometer of Claude - Rambu. Wide windows show the navigation rail and one of:
+ *  - Peta: driving panel + live road map
+ *  - Slot GMaps: driving panel + empty area for a Google Maps window
+ *  - Info: Screens 8 & 9 with the horizontal ruler
+ * Narrow windows (Android split-screen) show a compact version of the Info layout.
+ */
+@Composable
+fun KecepatanLandscapeScreen(
+    uiState: SpeedometerUiState,
+    onSelectTab: (RambuTab) -> Unit,
+    onToggleLandscapeMenu: () -> Unit,
+    onSnoozeAlarm: () -> Unit,
+    onUnsnoozeAlarm: () -> Unit,
+    onToggleUnit: () -> Unit,
+    onGpsActionClick: () -> Unit,
+    onSelectRightMode: (LandscapeRightMode) -> Unit,
+    onToggleMapDarkTheme: () -> Unit,
+    onLaunchGoogleMaps: () -> Unit,
+) {
+    val maxScale = if (uiState.displaySpeedLimit > 125 || uiState.displaySpeed > 130) 180 else 140
+    val animatedDisplaySpeed by animateFloatAsState(
+        targetValue = if (uiState.hasReadableSpeed) {
+            uiState.displaySpeed.toFloat().coerceIn(0f, maxScale.toFloat())
+        } else {
+            0f
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "landscapeSpeedLevel",
+    )
+    val colors = rememberDrivingFieldColors(uiState)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= RAMBU_WIDE_LANDSCAPE_MIN_WIDTH
+        val infoField = @Composable {
+            LandscapeInfoField(
+                uiState = uiState,
+                animatedDisplaySpeed = animatedDisplaySpeed,
+                maxScale = maxScale,
+                colors = colors,
+                isCompactWindow = !isWide,
+                onSnoozeAlarm = onSnoozeAlarm,
+                onUnsnoozeAlarm = onUnsnoozeAlarm,
+                onToggleUnit = onToggleUnit,
+                onOpenAlarmTab = { onSelectTab(RambuTab.ALARM) },
+                onGpsActionClick = onGpsActionClick,
+                onSelectRightMode = onSelectRightMode,
+            )
+        }
+
+        if (!isWide) {
+            infoField()
+            return@BoxWithConstraints
+        }
+
+        RambuLandscapeScaffold(
+            selectedTab = RambuTab.KECEPATAN,
+            isRailCollapsed = uiState.isLandscapeMenuCollapsed,
+            topStripColor = colors.background,
+            onSelectTab = onSelectTab,
+            onToggleRail = onToggleLandscapeMenu,
+        ) {
+            if (uiState.landscapeRightMode == LandscapeRightMode.CONTROLS_PANEL) {
+                infoField()
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val panelWidth = (maxWidth * 0.40f).coerceIn(264.dp, 380.dp)
+                    val alarmFrameColor = if (uiState.isAlarmSnoozed) RambuColors.RedFill else colors.levelFill
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        LandscapeDrivingPanel(
+                            uiState = uiState,
+                            animatedDisplaySpeed = animatedDisplaySpeed,
+                            maxScale = maxScale,
+                            colors = colors,
+                            onSnoozeAlarm = onSnoozeAlarm,
+                            onUnsnoozeAlarm = onUnsnoozeAlarm,
+                            onToggleUnit = onToggleUnit,
+                            onOpenAlarmTab = { onSelectTab(RambuTab.ALARM) },
+                            onGpsActionClick = onGpsActionClick,
+                            modifier = Modifier
+                                .width(panelWidth)
+                                .fillMaxHeight(),
+                        )
+                        val paneModifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                        if (uiState.landscapeRightMode == LandscapeRightMode.INTEGRATED_MAP) {
+                            RambuLiveMapPane(
+                                uiState = uiState,
+                                alarmFrameColor = alarmFrameColor,
+                                onSelectMode = onSelectRightMode,
+                                onToggleMapDarkTheme = onToggleMapDarkTheme,
+                                onLaunchGoogleMaps = onLaunchGoogleMaps,
+                                modifier = paneModifier,
+                            )
+                        } else {
+                            RambuGoogleMapsSlotPane(
+                                uiState = uiState,
+                                alarmFrameColor = alarmFrameColor,
+                                onSelectMode = onSelectRightMode,
+                                onLaunchGoogleMaps = onLaunchGoogleMaps,
+                                modifier = paneModifier,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Left panel beside the map: the portrait driving field at a landscape size. */
+@Composable
+private fun LandscapeDrivingPanel(
+    uiState: SpeedometerUiState,
+    animatedDisplaySpeed: Float,
+    maxScale: Int,
+    colors: DrivingFieldColors,
+    onSnoozeAlarm: () -> Unit,
+    onUnsnoozeAlarm: () -> Unit,
+    onToggleUnit: () -> Unit,
+    onOpenAlarmTab: () -> Unit,
+    onGpsActionClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isOverspeed = uiState.isOverspeeding
+    val (statusTitle, statusDetail) = resolveDrivingStatusCopy(uiState)
+
+    Box(modifier = modifier.background(colors.background)) {
+        VerticalSpeedField(
+            uiState = uiState,
+            animatedDisplaySpeed = animatedDisplaySpeed,
+            maxScale = maxScale,
+            levelFillColor = colors.levelFill,
+            fgColor = colors.foreground,
+            topInset = 24.dp,
+            bottomInset = if (isOverspeed) 92.dp else 28.dp,
+            signSize = 60.dp,
+            signMinTop = 8.dp,
+            onSignClick = onOpenAlarmTab,
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(end = 88.dp),
+            ) {
+                // Two digits need 1.3 em and three digits need 1.75 em in Overpass Black
+                val digitWidthEm = if (uiState.displaySpeed >= 100) 1.75f else 1.32f
+                val speedSize = min(maxWidth.value / digitWidthEm, maxHeight.value * 0.44f)
+                    .coerceIn(56f, 168f)
+                    .dp
+                val speedFontSp = with(LocalDensity.current) { speedSize.toSp() }
+
+                Column(modifier = Modifier.fillMaxSize()) {
+                    GpsStatusHeader(
+                        uiState = uiState,
+                        fgColor = colors.foreground,
+                        compact = true,
+                        onClick = onGpsActionClick,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = if (uiState.hasReadableSpeed) uiState.displaySpeed.toString() else "--",
+                        style = TextStyle(
+                            fontFamily = OverpassFontFamily,
+                            fontWeight = FontWeight.Black,
+                            fontSize = speedFontSp,
+                            lineHeight = speedFontSp,
+                            letterSpacing = (-3).sp,
+                            fontFeatureSettings = "tnum",
+                            color = colors.foreground,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = uiState.speedUnit.label,
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        color = colors.foreground,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onToggleUnit)
+                            .padding(end = 12.dp),
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = statusTitle,
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 22.sp,
+                        lineHeight = 24.sp,
+                        color = colors.foreground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = statusDetail,
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        color = colors.foreground,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (isOverspeed) {
+                Spacer(modifier = Modifier.height(10.dp))
+                MuteAlarmButton(
+                    isSnoozed = uiState.isAlarmSnoozed,
+                    onSnooze = onSnoozeAlarm,
+                    onUnsnooze = onUnsnoozeAlarm,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+/** Screens 8 & 9: rising level from left to right with the ruler along the bottom edge. */
+@Composable
+private fun LandscapeInfoField(
+    uiState: SpeedometerUiState,
+    animatedDisplaySpeed: Float,
+    maxScale: Int,
+    colors: DrivingFieldColors,
+    isCompactWindow: Boolean,
+    onSnoozeAlarm: () -> Unit,
+    onUnsnoozeAlarm: () -> Unit,
+    onToggleUnit: () -> Unit,
+    onOpenAlarmTab: () -> Unit,
+    onGpsActionClick: () -> Unit,
+    onSelectRightMode: (LandscapeRightMode) -> Unit,
+) {
+    val isOverspeed = uiState.isOverspeeding
+    val hasSpeed = uiState.hasReadableSpeed
+    val fgColor = colors.foreground
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(canvasBg),
+            .background(colors.background),
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
@@ -527,7 +808,7 @@ fun KecepatanLandscapeScreen(
             // 1. Horizontal Speed Level fill from left edge to currentSpeedX
             if (hasSpeed && animatedDisplaySpeed > 0.2f) {
                 drawRect(
-                    color = levelFillColor,
+                    color = colors.levelFill,
                     topLeft = Offset(0f, 0f),
                     size = Size(currentSpeedX.coerceIn(0f, size.width), size.height),
                 )
@@ -620,17 +901,15 @@ fun KecepatanLandscapeScreen(
             RambuLimitSign(
                 limitValue = uiState.displaySpeedLimit,
                 outerSize = signSize,
-                onClick = onOpenAlarmTabInPortrait,
+                onClick = onOpenAlarmTab,
                 modifier = Modifier.offset { IntOffset(signX, signY) },
             )
         }
 
-        // Foreground content above the bottom ruler (supports Split-Screen, Integrated Map, GMaps Dock, or Full Info)
-        val isAndroidSplitScreenWindow = maxWidth < 540.dp
-        val isMapOrDockMode = !isAndroidSplitScreenWindow && uiState.landscapeRightMode != LandscapeRightMode.CONTROLS_PANEL
+        // Foreground content above the bottom ruler
         val (statusTitle, statusDetail) = resolveDrivingStatusCopy(uiState)
 
-        if (isAndroidSplitScreenWindow) {
+        if (isCompactWindow) {
             val splitFontSp = (maxHeight.value * 0.40f).coerceIn(88f, 150f).sp
             Column(
                 modifier = Modifier
@@ -694,11 +973,10 @@ fun KecepatanLandscapeScreen(
                 }
             }
         } else {
-            val heroFontSp = if (isMapOrDockMode) {
-                (maxHeight.value * 0.36f).coerceIn(86f, 144f).sp
-            } else {
-                (maxHeight.value * 0.54f).coerceIn(130f, 224f).sp
-            }
+            // Fit the digits and the unit label inside the left column
+            val digitWidthEm = if (uiState.displaySpeed >= 100) 1.75f else 1.32f
+            val readoutWidth = (maxWidth.value - 58f) * 0.54f - 84f
+            val heroFontSp = min(maxHeight.value * 0.50f, readoutWidth / digitWidthEm).coerceIn(72f, 224f).sp
 
             Column(
                 modifier = Modifier
@@ -707,7 +985,7 @@ fun KecepatanLandscapeScreen(
                     .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 66.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Top Row: GPS Status on Left + Collapse/Map Switcher Pill on Right
+                // Top Row: GPS status on the left + mode switcher on the right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -720,7 +998,6 @@ fun KecepatanLandscapeScreen(
                     )
                     RambuLandscapeModeSwitcher(
                         selectedMode = uiState.landscapeRightMode,
-                        fgColor = fgColor,
                         onSelectMode = onSelectRightMode,
                     )
                 }
@@ -731,30 +1008,14 @@ fun KecepatanLandscapeScreen(
                         .weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    // Left column: compacts to 37% when right side displays Map or Google Maps Dock
+                    // Left column: speed readout
                     Column(
                         modifier = Modifier
-                            .weight(if (isMapOrDockMode) 0.37f else 0.54f)
+                            .weight(0.54f)
                             .fillMaxHeight(),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        if (isMapOrDockMode) {
-                            Text(
-                                text = statusTitle,
-                                fontFamily = OverpassFontFamily,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 22.sp,
-                                color = fgColor,
-                                maxLines = 1,
-                            )
-                        } else {
-                            Spacer(modifier = Modifier.height(2.dp))
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            modifier = Modifier.padding(bottom = if (isMapOrDockMode) 2.dp else 8.dp),
-                        ) {
+                        Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 text = if (hasSpeed) uiState.displaySpeed.toString() else "--",
                                 style = TextStyle(
@@ -762,7 +1023,7 @@ fun KecepatanLandscapeScreen(
                                     fontWeight = FontWeight.Black,
                                     fontSize = heroFontSp,
                                     lineHeight = heroFontSp,
-                                    letterSpacing = if (isMapOrDockMode) (-4).sp else (-6).sp,
+                                    letterSpacing = (-6).sp,
                                     fontFeatureSettings = "tnum",
                                     color = fgColor,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -774,114 +1035,78 @@ fun KecepatanLandscapeScreen(
                                 text = uiState.speedUnit.label,
                                 fontFamily = OverpassFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = if (isMapOrDockMode) 22.sp else 32.sp,
+                                fontSize = 32.sp,
                                 color = fgColor,
                                 modifier = Modifier
-                                    .padding(bottom = if (isMapOrDockMode) 12.dp else 22.dp)
+                                    .padding(bottom = 22.dp)
                                     .clickable(onClick = onToggleUnit),
-                            )
-                        }
-
-                        if (isMapOrDockMode && isOverspeed) {
-                            MuteAlarmButton(
-                                isSnoozed = uiState.isAlarmSnoozed,
-                                onSnooze = onSnoozeAlarm,
-                                onUnsnooze = onUnsnoozeAlarm,
-                                compact = true,
-                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
 
-                    // Right column: Integrated Map, Google Maps Empty Dock, or Full Status & Trip Metrics
-                    when (uiState.landscapeRightMode) {
-                        LandscapeRightMode.INTEGRATED_MAP -> {
-                            LiveGpsMapCard(
-                                uiState = uiState,
-                                onToggleDarkTheme = onToggleMapDarkTheme,
-                                onLaunchGoogleMapsAdjacent = onLaunchGoogleMaps,
-                                modifier = Modifier
-                                    .weight(0.63f)
-                                    .fillMaxHeight(),
+                    // Right column: status and trip metrics
+                    Column(
+                        modifier = Modifier
+                            .weight(0.46f)
+                            .fillMaxHeight()
+                            .padding(top = 8.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column {
+                            Text(
+                                text = statusTitle,
+                                fontFamily = OverpassFontFamily,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 36.sp,
+                                lineHeight = 40.sp,
+                                color = fgColor,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = statusDetail,
+                                fontFamily = OverpassFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 19.sp,
+                                lineHeight = 25.sp,
+                                color = fgColor,
                             )
                         }
 
-                        LandscapeRightMode.GMAPS_DOCK -> {
-                            GoogleMapsDockSlotCard(
-                                isOverspeed = isOverspeed,
-                                onLaunchGoogleMapsAdjacent = onLaunchGoogleMaps,
-                                onSwitchToIntegratedMap = { onSelectRightMode(LandscapeRightMode.INTEGRATED_MAP) },
-                                modifier = Modifier
-                                    .weight(0.63f)
-                                    .fillMaxHeight(),
+                        if (isOverspeed) {
+                            MuteAlarmButton(
+                                isSnoozed = uiState.isAlarmSnoozed,
+                                onSnooze = onSnoozeAlarm,
+                                onUnsnooze = onUnsnoozeAlarm,
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                        }
-
-                        LandscapeRightMode.CONTROLS_PANEL -> {
-                            Column(
+                        } else {
+                            Row(
                                 modifier = Modifier
-                                    .weight(0.46f)
-                                    .fillMaxHeight()
-                                    .padding(top = 8.dp),
-                                verticalArrangement = Arrangement.SpaceBetween,
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Column {
-                                    Text(
-                                        text = statusTitle,
-                                        fontFamily = OverpassFontFamily,
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 36.sp,
-                                        lineHeight = 40.sp,
-                                        color = fgColor,
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = statusDetail,
-                                        fontFamily = OverpassFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 19.sp,
-                                        lineHeight = 25.sp,
-                                        color = fgColor,
-                                    )
-                                }
-
-                                if (isOverspeed) {
-                                    MuteAlarmButton(
-                                        isSnoozed = uiState.isAlarmSnoozed,
-                                        onSnooze = onSnoozeAlarm,
-                                        onUnsnooze = onUnsnoozeAlarm,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                } else {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(bottom = 12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        TripMetricItem(
-                                            value = formatRambuDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel),
-                                            label = "Jarak",
-                                            valueColor = fgColor,
-                                            labelColor = fgColor.copy(alpha = 0.85f),
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TripMetricItem(
-                                            value = "${uiState.displayAverageSpeed} ${uiState.speedUnit.label}",
-                                            label = "Rata-rata",
-                                            valueColor = fgColor,
-                                            labelColor = fgColor.copy(alpha = 0.85f),
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TripMetricItem(
-                                            value = "${uiState.displayMaxSpeed} ${uiState.speedUnit.label}",
-                                            label = "Tertinggi",
-                                            valueColor = fgColor,
-                                            labelColor = fgColor.copy(alpha = 0.85f),
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
+                                TripMetricItem(
+                                    value = formatRambuDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel),
+                                    label = "Jarak",
+                                    valueColor = fgColor,
+                                    labelColor = fgColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TripMetricItem(
+                                    value = "${uiState.displayAverageSpeed} ${uiState.speedUnit.label}",
+                                    label = "Rata-rata",
+                                    valueColor = fgColor,
+                                    labelColor = fgColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TripMetricItem(
+                                    value = "${uiState.displayMaxSpeed} ${uiState.speedUnit.label}",
+                                    label = "Tertinggi",
+                                    valueColor = fgColor,
+                                    labelColor = fgColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
@@ -892,53 +1117,10 @@ fun KecepatanLandscapeScreen(
 }
 
 @Composable
-private fun RambuLandscapeModeSwitcher(
-    selectedMode: LandscapeRightMode,
-    fgColor: Color,
-    onSelectMode: (LandscapeRightMode) -> Unit,
-) {
-    val options = listOf(
-        LandscapeRightMode.INTEGRATED_MAP to "Peta Live",
-        LandscapeRightMode.GMAPS_DOCK to "Slot GMaps",
-        LandscapeRightMode.CONTROLS_PANEL to "Info Teks",
-    )
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Black.copy(alpha = 0.22f),
-        border = BorderStroke(1.dp, fgColor.copy(alpha = 0.35f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            options.forEach { (mode, label) ->
-                val active = selectedMode == mode
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (active) RambuColors.White else Color.Transparent)
-                        .clickable(role = Role.Tab) { onSelectMode(mode) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp,
-                        color = if (active) RambuColors.Ink else fgColor,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun GpsStatusHeader(
     uiState: SpeedometerUiState,
     fgColor: Color,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val (icon, text) = when {
@@ -965,13 +1147,16 @@ private fun GpsStatusHeader(
             imageVector = icon,
             contentDescription = null,
             tint = fgColor,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(if (compact) 20.dp else 22.dp),
         )
         Text(
             text = text,
             fontFamily = OverpassFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
+            fontSize = if (compact) 14.sp else 16.sp,
+            lineHeight = if (compact) 16.sp else 20.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             color = fgColor,
         )
     }
@@ -990,7 +1175,7 @@ private fun MuteAlarmButton(
         shape = RoundedCornerShape(corner),
         color = RambuColors.White,
         modifier = modifier
-            .height(if (compact) 46.dp else 84.dp)
+            .height(if (compact) 48.dp else 84.dp)
             .clip(RoundedCornerShape(corner))
             .clickable(
                 role = Role.Button,
@@ -1029,12 +1214,13 @@ private fun MuteAlarmButton(
 }
 
 @Composable
-private fun TripMetricItem(
+fun TripMetricItem(
     value: String,
     label: String,
     valueColor: Color,
     labelColor: Color,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Column(
         modifier = modifier,
@@ -1045,7 +1231,7 @@ private fun TripMetricItem(
             style = TextStyle(
                 fontFamily = OverpassFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 22.sp,
+                fontSize = if (compact) 18.sp else 22.sp,
                 fontFeatureSettings = "tnum",
                 color = valueColor,
             ),
@@ -1055,7 +1241,7 @@ private fun TripMetricItem(
             text = label,
             fontFamily = OverpassFontFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
+            fontSize = if (compact) 13.sp else 14.sp,
             color = labelColor,
             maxLines = 1,
         )

@@ -47,8 +47,6 @@ import com.example.speedalert.ui.velox.VeloxSpeedoPortraitScreen
 import com.example.speedalert.ui.velox.launchGoogleMapsAdjacentOrFallback
 import kotlinx.coroutines.delay
 
-private val LANDSCAPE_QUICK_PRESETS = listOf(30, 50, 80, 100)
-
 @Composable
 fun SpeedometerRoute() {
     val context = LocalContext.current
@@ -306,21 +304,35 @@ fun SpeedometerScreen(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isLandscape = maxWidth > maxHeight
+        val isWideLandscape = isLandscape && maxWidth >= RAMBU_WIDE_LANDSCAPE_MIN_WIDTH
         val isVelox = uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK
+
+        // Rambu tab on screen, or null while the permission onboarding is visible.
+        // An active alarm always brings the driver back to the speed screen.
+        val rambuTab = when {
+            uiState.showPermissionOnboarding && !isLandscape -> null
+            uiState.isOverspeeding && !uiState.isAlarmSnoozed -> RambuTab.KECEPATAN
+            uiState.selectedTab == RambuTab.HUD -> RambuTab.KECEPATAN
+            else -> uiState.selectedTab
+        }
 
         // System bar icon contrast
         val useDarkStatusIcons = if (isVelox) {
             false
         } else {
-            when {
-                isLandscape -> uiState.hasReadableSpeed && uiState.isApproachingLimit
-                uiState.showPermissionOnboarding -> false
-                uiState.selectedTab == RambuTab.ALARM -> true
-                uiState.selectedTab == RambuTab.PERJALANAN -> false
+            when (rambuTab) {
+                null -> false
+                RambuTab.ALARM -> true
+                RambuTab.PERJALANAN -> false
                 else -> uiState.hasReadableSpeed && uiState.isApproachingLimit
             }
         }
-        val useDarkNavIcons = !isVelox && !isLandscape && !uiState.isOverspeeding
+        val useDarkNavIcons = !isVelox && when {
+            !isLandscape -> !uiState.isOverspeeding
+            rambuTab == RambuTab.KECEPATAN -> isWideLandscape &&
+                uiState.landscapeRightMode != LandscapeRightMode.CONTROLS_PANEL
+            else -> true
+        }
 
         if (!view.isInEditMode) {
             SideEffect {
@@ -449,27 +461,9 @@ fun SpeedometerScreen(
                 }
             }
         } else {
-            // Page 2: Claude - Rambu UI (preserved & 1-tap switchable)
-            when {
-                isLandscape -> {
-                    KecepatanLandscapeScreen(
-                        uiState = uiState,
-                        onSnoozeAlarm = onSnoozeAlarm,
-                        onUnsnoozeAlarm = onUnsnoozeAlarm,
-                        onToggleUnit = onToggleUnit,
-                        onOpenAlarmTabInPortrait = {
-                            val idx = LANDSCAPE_QUICK_PRESETS.indexOf(uiState.speedLimitKmh)
-                            val nextPreset = LANDSCAPE_QUICK_PRESETS[(idx + 1) % LANDSCAPE_QUICK_PRESETS.size]
-                            onSpeedLimitChange(nextPreset)
-                        },
-                        onGpsActionClick = onGpsActionClick,
-                        onSelectRightMode = onSelectRightMode,
-                        onToggleMapDarkTheme = onToggleMapDarkTheme,
-                        onLaunchGoogleMaps = onLaunchGoogleMaps,
-                    )
-                }
-
-                uiState.showPermissionOnboarding -> {
+            // Claude - Rambu UI (default)
+            when (rambuTab) {
+                null -> {
                     IzinLokasiScreen(
                         displaySpeedLimit = uiState.displaySpeedLimit,
                         onAllowLocationClick = onAllowLocationClick,
@@ -477,47 +471,84 @@ fun SpeedometerScreen(
                     )
                 }
 
-                else -> {
-                    val effectiveTab = if (uiState.isOverspeeding && !uiState.isAlarmSnoozed) {
-                        RambuTab.KECEPATAN
+                RambuTab.ALARM -> {
+                    if (isWideLandscape) {
+                        AturAlarmLandscapeScreen(
+                            uiState = uiState,
+                            onSelectTab = onSelectTab,
+                            onToggleLandscapeMenu = onToggleLandscapeMenu,
+                            onSpeedLimitChange = onSpeedLimitChange,
+                            onSpeedLimitAdjust = onSpeedLimitAdjust,
+                            onCycleEarlyWarning = onCycleEarlyWarning,
+                            onCycleAlarmSound = onCycleAlarmSound,
+                            onToggleVibration = onToggleVibration,
+                            onToggleTts = onToggleTts,
+                            onCycleBuffer = onCycleBuffer,
+                            onToggleSimulation = onToggleSimulation,
+                            onSimulatedSpeedChange = onSimulatedSpeedChange,
+                            onSwitchUiStyle = onSwitchUiStyle,
+                        )
                     } else {
-                        uiState.selectedTab
+                        AturAlarmScreen(
+                            uiState = uiState,
+                            onSelectTab = onSelectTab,
+                            onSpeedLimitChange = onSpeedLimitChange,
+                            onSpeedLimitAdjust = onSpeedLimitAdjust,
+                            onCycleEarlyWarning = onCycleEarlyWarning,
+                            onCycleAlarmSound = onCycleAlarmSound,
+                            onToggleVibration = onToggleVibration,
+                            onToggleTts = onToggleTts,
+                            onCycleBuffer = onCycleBuffer,
+                            onToggleSimulation = onToggleSimulation,
+                            onSimulatedSpeedChange = onSimulatedSpeedChange,
+                            onSwitchUiStyle = onSwitchUiStyle,
+                        )
                     }
+                }
 
-                    when (effectiveTab) {
-                        RambuTab.ALARM -> {
-                            AturAlarmScreen(
-                                uiState = uiState,
-                                onSelectTab = onSelectTab,
-                                onSpeedLimitChange = onSpeedLimitChange,
-                                onSpeedLimitAdjust = onSpeedLimitAdjust,
-                                onCycleEarlyWarning = onCycleEarlyWarning,
-                                onCycleAlarmSound = onCycleAlarmSound,
-                                onToggleVibration = onToggleVibration,
-                                onToggleSimulation = onToggleSimulation,
-                                onSimulatedSpeedChange = onSimulatedSpeedChange,
-                                onSwitchUiStyle = onSwitchUiStyle,
-                            )
-                        }
+                RambuTab.PERJALANAN -> {
+                    if (isWideLandscape) {
+                        PerjalananLandscapeScreen(
+                            uiState = uiState,
+                            onSelectTab = onSelectTab,
+                            onToggleLandscapeMenu = onToggleLandscapeMenu,
+                            onResetTrip = onResetTrip,
+                            onExportGpx = onExportGpx,
+                        )
+                    } else {
+                        PerjalananScreen(
+                            uiState = uiState,
+                            onSelectTab = onSelectTab,
+                            onResetTrip = onResetTrip,
+                            onExportGpx = onExportGpx,
+                            isShortWindow = isLandscape,
+                        )
+                    }
+                }
 
-                        RambuTab.PERJALANAN -> {
-                            PerjalananScreen(
-                                uiState = uiState,
-                                onSelectTab = onSelectTab,
-                                onResetTrip = onResetTrip,
-                            )
-                        }
-
-                        else -> {
-                            KecepatanPortraitScreen(
-                                uiState = uiState,
-                                onSelectTab = onSelectTab,
-                                onSnoozeAlarm = onSnoozeAlarm,
-                                onUnsnoozeAlarm = onUnsnoozeAlarm,
-                                onToggleUnit = onToggleUnit,
-                                onGpsActionClick = onGpsActionClick,
-                            )
-                        }
+                else -> {
+                    if (isLandscape) {
+                        KecepatanLandscapeScreen(
+                            uiState = uiState,
+                            onSelectTab = onSelectTab,
+                            onToggleLandscapeMenu = onToggleLandscapeMenu,
+                            onSnoozeAlarm = onSnoozeAlarm,
+                            onUnsnoozeAlarm = onUnsnoozeAlarm,
+                            onToggleUnit = onToggleUnit,
+                            onGpsActionClick = onGpsActionClick,
+                            onSelectRightMode = onSelectRightMode,
+                            onToggleMapDarkTheme = onToggleMapDarkTheme,
+                            onLaunchGoogleMaps = onLaunchGoogleMaps,
+                        )
+                    } else {
+                        KecepatanPortraitScreen(
+                            uiState = uiState,
+                            onSelectTab = onSelectTab,
+                            onSnoozeAlarm = onSnoozeAlarm,
+                            onUnsnoozeAlarm = onUnsnoozeAlarm,
+                            onToggleUnit = onToggleUnit,
+                            onGpsActionClick = onGpsActionClick,
+                        )
                     }
                 }
             }
