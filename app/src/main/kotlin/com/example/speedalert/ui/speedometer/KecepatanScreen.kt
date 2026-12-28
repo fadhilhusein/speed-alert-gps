@@ -721,6 +721,8 @@ private fun LandscapeDrivingPanel(
                         fontSize = 20.sp,
                         color = colors.foreground,
                         modifier = Modifier
+                            // Close the empty space below the digits
+                            .offset(y = -speedSize * 0.1f)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onToggleUnit)
                             .padding(end = 12.dp),
@@ -802,6 +804,10 @@ private fun LandscapeInfoField(
 
         val currentSpeedX = speedToX(animatedDisplaySpeed)
         val limitX = speedToX(uiState.displaySpeedLimit.toFloat())
+
+        // The limit sign moves along the ruler, so the text must stay above the full sign
+        val signSize = if (isCompactWindow) 64.dp else 68.dp
+        val contentBottom = if (uiState.isLimitEnabled) signSize + 52.dp else 66.dp
 
         // Background Canvas: Horizontal Left-to-Right Speed Level + Bottom Ruler
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -889,7 +895,6 @@ private fun LandscapeInfoField(
 
         // Floating RambuLimitSign directly above limitX near bottom ruler
         if (uiState.isLimitEnabled) {
-            val signSize = 78.dp
             val signSizePx = with(density) { signSize.toPx() }
             val signX = (limitX - signSizePx / 2f)
                 .coerceIn(8f, (widthPx - signSizePx - 8f).coerceAtLeast(8f))
@@ -910,13 +915,11 @@ private fun LandscapeInfoField(
         val (statusTitle, statusDetail) = resolveDrivingStatusCopy(uiState)
 
         if (isCompactWindow) {
-            val splitFontSp = (maxHeight.value * 0.40f).coerceIn(88f, 150f).sp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 64.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = contentBottom),
             ) {
                 GpsStatusHeader(
                     uiState = uiState,
@@ -924,33 +927,15 @@ private fun LandscapeInfoField(
                     onClick = onGpsActionClick,
                 )
 
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = if (hasSpeed) uiState.displaySpeed.toString() else "--",
-                        style = TextStyle(
-                            fontFamily = OverpassFontFamily,
-                            fontWeight = FontWeight.Black,
-                            fontSize = splitFontSp,
-                            lineHeight = splitFontSp,
-                            letterSpacing = (-4).sp,
-                            fontFeatureSettings = "tnum",
-                            color = fgColor,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        maxLines = 1,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = uiState.speedUnit.label,
-                        fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 24.sp,
-                        color = fgColor,
-                        modifier = Modifier
-                            .padding(bottom = 14.dp)
-                            .clickable(onClick = onToggleUnit),
-                    )
-                }
+                SpeedReadout(
+                    uiState = uiState,
+                    color = fgColor,
+                    unitFontSize = 24.dp,
+                    onToggleUnit = onToggleUnit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
 
                 if (isOverspeed) {
                     MuteAlarmButton(
@@ -962,27 +947,35 @@ private fun LandscapeInfoField(
                     )
                 } else {
                     Text(
-                        text = "$statusTitle • $statusDetail",
+                        text = statusTitle,
                         fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 20.sp,
+                        lineHeight = 24.sp,
                         color = fgColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = statusDetail,
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        color = fgColor,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         } else {
-            // Fit the digits and the unit label inside the left column
-            val digitWidthEm = if (uiState.displaySpeed >= 100) 1.75f else 1.32f
-            val readoutWidth = (maxWidth.value - 58f) * 0.54f - 84f
-            val heroFontSp = min(maxHeight.value * 0.50f, readoutWidth / digitWidthEm).coerceIn(72f, 224f).sp
+            val isShort = maxHeight < 380.dp
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 66.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = contentBottom),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Top Row: GPS status on the left + mode switcher on the right
@@ -1009,47 +1002,21 @@ private fun LandscapeInfoField(
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     // Left column: speed readout
-                    Column(
+                    SpeedReadout(
+                        uiState = uiState,
+                        color = fgColor,
+                        unitFontSize = 28.dp,
+                        onToggleUnit = onToggleUnit,
                         modifier = Modifier
                             .weight(0.54f)
                             .fillMaxHeight(),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                text = if (hasSpeed) uiState.displaySpeed.toString() else "--",
-                                style = TextStyle(
-                                    fontFamily = OverpassFontFamily,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = heroFontSp,
-                                    lineHeight = heroFontSp,
-                                    letterSpacing = (-6).sp,
-                                    fontFeatureSettings = "tnum",
-                                    color = fgColor,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                ),
-                                maxLines = 1,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = uiState.speedUnit.label,
-                                fontFamily = OverpassFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 32.sp,
-                                color = fgColor,
-                                modifier = Modifier
-                                    .padding(bottom = 22.dp)
-                                    .clickable(onClick = onToggleUnit),
-                            )
-                        }
-                    }
+                    )
 
                     // Right column: status and trip metrics
                     Column(
                         modifier = Modifier
                             .weight(0.46f)
-                            .fillMaxHeight()
-                            .padding(top = 8.dp),
+                            .fillMaxHeight(),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column {
@@ -1057,18 +1024,22 @@ private fun LandscapeInfoField(
                                 text = statusTitle,
                                 fontFamily = OverpassFontFamily,
                                 fontWeight = FontWeight.Black,
-                                fontSize = 36.sp,
-                                lineHeight = 40.sp,
+                                fontSize = if (isShort) 26.sp else 32.sp,
+                                lineHeight = if (isShort) 28.sp else 36.sp,
                                 color = fgColor,
+                                maxLines = if (isShort) 1 else 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(if (isShort) 2.dp else 6.dp))
                             Text(
                                 text = statusDetail,
                                 fontFamily = OverpassFontFamily,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 19.sp,
-                                lineHeight = 25.sp,
+                                fontSize = if (isShort) 15.sp else 18.sp,
+                                lineHeight = if (isShort) 19.sp else 23.sp,
                                 color = fgColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
 
@@ -1077,13 +1048,12 @@ private fun LandscapeInfoField(
                                 isSnoozed = uiState.isAlarmSnoozed,
                                 onSnooze = onSnoozeAlarm,
                                 onUnsnooze = onUnsnoozeAlarm,
+                                compact = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 12.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 TripMetricItem(
@@ -1091,6 +1061,7 @@ private fun LandscapeInfoField(
                                     label = "Jarak",
                                     valueColor = fgColor,
                                     labelColor = fgColor.copy(alpha = 0.85f),
+                                    compact = true,
                                     modifier = Modifier.weight(1f),
                                 )
                                 TripMetricItem(
@@ -1098,6 +1069,7 @@ private fun LandscapeInfoField(
                                     label = "Rata-rata",
                                     valueColor = fgColor,
                                     labelColor = fgColor.copy(alpha = 0.85f),
+                                    compact = true,
                                     modifier = Modifier.weight(1f),
                                 )
                                 TripMetricItem(
@@ -1105,6 +1077,7 @@ private fun LandscapeInfoField(
                                     label = "Tertinggi",
                                     valueColor = fgColor,
                                     labelColor = fgColor.copy(alpha = 0.85f),
+                                    compact = true,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -1112,6 +1085,60 @@ private fun LandscapeInfoField(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Speed digits and unit on one baseline. The digits fill the space that the layout gives them. */
+@Composable
+private fun SpeedReadout(
+    uiState: SpeedometerUiState,
+    color: Color,
+    unitFontSize: Dp,
+    onToggleUnit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.CenterStart) {
+        // Two digits need 1.3 em and three digits need 1.75 em in Overpass Black
+        val digitWidthEm = if (uiState.displaySpeed >= 100) 1.75f else 1.32f
+        val unitWidth = unitFontSize.value * 2.8f + 8f
+        val digitSize = min((maxWidth.value - unitWidth) / digitWidthEm, maxHeight.value * 0.96f)
+            .coerceIn(40f, 224f)
+            .dp
+        val density = LocalDensity.current
+        val digitSp = with(density) { digitSize.toSp() }
+        val unitSp = with(density) { unitFontSize.toSp() }
+
+        Row {
+            Text(
+                text = if (uiState.hasReadableSpeed) uiState.displaySpeed.toString() else "--",
+                style = TextStyle(
+                    fontFamily = OverpassFontFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = digitSp,
+                    lineHeight = digitSp,
+                    letterSpacing = (-4).sp,
+                    fontFeatureSettings = "tnum",
+                    color = color,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = uiState.speedUnit.label,
+                fontFamily = OverpassFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = unitSp,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .alignByBaseline()
+                    .clickable(onClick = onToggleUnit),
+            )
         }
     }
 }

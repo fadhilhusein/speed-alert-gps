@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -25,7 +26,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.speedalert.ui.speedometer.SpeedometerUiState
 import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.TileSourcePolicy
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
@@ -37,7 +39,27 @@ internal const val DEFAULT_JAKARTA_LAT = -6.2088
 internal const val DEFAULT_JAKARTA_LON = 106.8456
 
 /** Credit that OpenStreetMap requires on every map that shows its tiles. */
-internal const val OSM_ATTRIBUTION = "© OpenStreetMap"
+internal const val OSM_ATTRIBUTION = "© OpenStreetMap contributors"
+
+/**
+ * Standard OpenStreetMap tiles from the URL that the tile usage policy requires. The source has
+ * its own name because osmdroid caches by name: old "Access blocked" tiles are not shown again.
+ */
+private val OpenStreetMapTiles = XYTileSource(
+    "SpeedAlertOsm",
+    0,
+    19,
+    256,
+    ".png",
+    arrayOf("https://tile.openstreetmap.org/"),
+    OSM_ATTRIBUTION,
+    TileSourcePolicy(
+        2,
+        TileSourcePolicy.FLAG_NO_BULK or
+            TileSourcePolicy.FLAG_NO_PREVENTIVE or
+            TileSourcePolicy.FLAG_USER_AGENT_MEANINGFUL,
+    ),
+)
 
 /** Colors (ARGB) that adapt the shared map to a design style. */
 internal class LiveMapPalette(
@@ -96,7 +118,7 @@ internal fun LiveGpsMapCanvas(
     val mapView = remember(context) {
         ensureOsmDroidConfigured(context)
         MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            setTileSource(OpenStreetMapTiles)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             this.controller.setZoom(16.5)
@@ -178,7 +200,8 @@ internal fun LiveGpsMapCanvas(
             }
             view.invalidate()
         },
-        modifier = modifier,
+        // MapView draws tiles outside its own bounds, over the driving panel and the status bar
+        modifier = modifier.clipToBounds(),
     )
 }
 
@@ -187,10 +210,21 @@ private fun ensureOsmDroidConfigured(context: Context) {
     val baseDir = File(appCtx.cacheDir, "osmdroid").apply { mkdirs() }
     val tileDir = File(baseDir, "tiles").apply { mkdirs() }
     Configuration.getInstance().apply {
-        userAgentValue = appCtx.packageName
+        userAgentValue = buildUserAgent(appCtx)
         osmdroidBasePath = baseDir
         osmdroidTileCache = tileDir
     }
+}
+
+/**
+ * Names this app to the OpenStreetMap tile server. The server blocks library defaults and
+ * every "com.example" package name, so do not send the package name here.
+ */
+private fun buildUserAgent(context: Context): String {
+    val version = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull() ?: "dev"
+    return "SpeedAlertGPS/$version (Android; +https://github.com/fadhilhusein/speed-alert-gps)"
 }
 
 private fun createVehicleArrowDrawable(context: Context, color: Int): BitmapDrawable {
