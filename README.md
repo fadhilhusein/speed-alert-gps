@@ -19,7 +19,7 @@ Aplikasi Android **Live GPS Speedometer** (Kotlin + Jetpack Compose) dengan peng
 - **Mode Simulasi GPS:** Uji speedometer, alarm merah berkedip, dan pergerakan kendaraan di peta secara langsung tanpa perlu berkendara.
 
 ## Cara Install APK di HP Android
-1. Buka file [**`releases/SpeedAlert-GPS-debug.apk`**](releases/SpeedAlert-GPS-debug.apk) (`v1.4.0`) di repository ini lalu tekan **Download raw file** (atau buka melalui halaman **Releases `v1.4.0`**).
+1. Buka file [**`releases/SpeedAlert-GPS-debug.apk`**](releases/SpeedAlert-GPS-debug.apk) (`v1.4.3`) di repository ini lalu tekan **Download raw file** (atau buka melalui halaman **Releases `v1.4.3`**).
 2. Buka file APK di HP Android, izinkan *Install unknown apps* jika diminta, lalu install.
 3. Berikan izin **Lokasi (GPS)** saat aplikasi dibuka pertama kali.
 
