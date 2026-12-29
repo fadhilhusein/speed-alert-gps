@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UnfoldMore
@@ -105,6 +106,7 @@ fun AturAlarmScreen(
     onSimulatedSpeedChange: (Float) -> Unit,
     onToggleTts: () -> Unit,
     onCycleBuffer: () -> Unit,
+    onCycleAlarmPattern: () -> Unit,
     onSwitchUiStyle: () -> Unit,
 ) {
     Column(
@@ -203,6 +205,7 @@ fun AturAlarmScreen(
                 onToggleVibration = onToggleVibration,
                 onToggleTts = onToggleTts,
                 onCycleBuffer = onCycleBuffer,
+                onCycleAlarmPattern = onCycleAlarmPattern,
                 onToggleSimulation = onToggleSimulation,
                 onSimulatedSpeedChange = onSimulatedSpeedChange,
                 onSwitchUiStyle = onSwitchUiStyle,
@@ -231,6 +234,7 @@ fun AturAlarmLandscapeScreen(
     onToggleVibration: () -> Unit,
     onToggleTts: () -> Unit,
     onCycleBuffer: () -> Unit,
+    onCycleAlarmPattern: () -> Unit,
     onToggleSimulation: (Boolean) -> Unit,
     onSimulatedSpeedChange: (Float) -> Unit,
     onSwitchUiStyle: () -> Unit,
@@ -316,6 +320,7 @@ fun AturAlarmLandscapeScreen(
                     onToggleVibration = onToggleVibration,
                     onToggleTts = onToggleTts,
                     onCycleBuffer = onCycleBuffer,
+                    onCycleAlarmPattern = onCycleAlarmPattern,
                     onToggleSimulation = onToggleSimulation,
                     onSimulatedSpeedChange = onSimulatedSpeedChange,
                     onSwitchUiStyle = onSwitchUiStyle,
@@ -429,6 +434,7 @@ private fun AlarmOptionsList(
     onToggleVibration: () -> Unit,
     onToggleTts: () -> Unit,
     onCycleBuffer: () -> Unit,
+    onCycleAlarmPattern: () -> Unit,
     onToggleSimulation: (Boolean) -> Unit,
     onSimulatedSpeedChange: (Float) -> Unit,
     onSwitchUiStyle: () -> Unit,
@@ -466,6 +472,14 @@ private fun AlarmOptionsList(
             subtitle = "Berulang sampai melambat",
             valueText = uiState.alarmSoundMode.label,
             onClick = onCycleAlarmSound,
+        )
+
+        AlarmOptionChevronRow(
+            icon = Icons.Rounded.Repeat,
+            title = "Pola alarm",
+            subtitle = "Untuk suara, getar, dan kedip layar",
+            valueText = uiState.alarmPattern.label,
+            onClick = onCycleAlarmPattern,
         )
 
         AlarmOptionSwitchRow(

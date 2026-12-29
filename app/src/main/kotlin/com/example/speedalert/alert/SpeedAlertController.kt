@@ -7,11 +7,14 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
+import com.example.speedalert.domain.AlarmPattern
 import com.example.speedalert.domain.AlarmSoundMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +40,8 @@ class SpeedAlertController(context: Context) {
     private var activeSoundMode: AlarmSoundMode = AlarmSoundMode.LOUD_SIREN
     private var activeVibration = false
     private var activeTts = false
+    private var activePattern: AlarmPattern = AlarmPattern.TRIPLE
+    private var activeStartedAtMs = 0L
     private var currentlyOverspeeding = false
 
     private var ttsEngine: TextToSpeech? = null
@@ -44,6 +49,8 @@ class SpeedAlertController(context: Context) {
 
     private val fastBeepPcmBuffer: ShortArray by lazy { generateFastBeepPcm() }
     private val loudSirenPcmBuffer: ShortArray by lazy { generateLoudSirenPcm() }
+    private val tripleBeepPcmBuffer: ShortArray by lazy { generateTriplePcm(1620.0, 1620.0) }
+    private val tripleSirenPcmBuffer: ShortArray by lazy { generateTriplePcm(1480.0, 1760.0) }
 
     private val vibrator: Vibrator? by lazy {
         runCatching {
@@ -75,6 +82,8 @@ class SpeedAlertController(context: Context) {
         soundMode: AlarmSoundMode,
         vibrationEnabled: Boolean,
         ttsEnabled: Boolean = false,
+        pattern: AlarmPattern = AlarmPattern.TRIPLE,
+        startedAtMs: Long = SystemClock.elapsedRealtime(),
     ) {
         val soundEnabled = soundMode != AlarmSoundMode.OFF
         val shouldRun = isOverspeeding && (soundEnabled || vibrationEnabled || ttsEnabled)
@@ -91,13 +100,20 @@ class SpeedAlertController(context: Context) {
             return
         }
 
-        if (currentlyOverspeeding && alertJob?.isActive == true) {
+        val isSameAlarm = pattern == activePattern && startedAtMs == activeStartedAtMs
+        if (currentlyOverspeeding && isSameAlarm && alertJob?.isActive == true) {
             return
         }
 
         currentlyOverspeeding = true
+        activePattern = pattern
+        activeStartedAtMs = startedAtMs
         alertJob?.cancel()
         alertJob = scope.launch {
+            if (pattern == AlarmPattern.TRIPLE) {
+                runTriplePattern(startedAtMs)
+                return@launch
+            }
             var lastTtsSpokenMs = 0L
             while (isActive && currentlyOverspeeding) {
                 val now = System.currentTimeMillis()
@@ -122,8 +138,16 @@ class SpeedAlertController(context: Context) {
         soundMode: AlarmSoundMode,
         vibrationEnabled: Boolean,
         ttsEnabled: Boolean,
+        pattern: AlarmPattern,
     ) {
         scope.launch {
+            if (pattern == AlarmPattern.TRIPLE) {
+                val burstMode = if (soundMode == AlarmSoundMode.OFF) AlarmSoundMode.LOUD_SIREN else soundMode
+                if (vibrationEnabled) triggerTripleVibration()
+                playPcm(triplePcmFor(burstMode), burstMode)
+                if (ttsEnabled && isTtsReady) speakTtsWarning()
+                return@launch
+            }
             if (vibrationEnabled) triggerVibrationPulse()
             if (ttsEnabled && isTtsReady) speakTtsWarning()
             val modeToPlay = if (soundMode == AlarmSoundMode.OFF) AlarmSoundMode.LOUD_SIREN else soundMode
@@ -145,6 +169,46 @@ class SpeedAlertController(context: Context) {
         runCatching { ttsEngine?.shutdown() }
         ttsEngine = null
         scope.cancel()
+    }
+
+    /** Three pulses, then a pause. Each group starts at a fixed time, in step with the screen flash. */
+    private suspend fun runTriplePattern(startedAtMs: Long) {
+        var lastTtsSpokenMs = 0L
+        while (true) {
+            delay(AlarmPattern.msUntilNextBurst(SystemClock.elapsedRealtime() - startedAtMs))
+            if (activeVibration) triggerTripleVibration()
+            val mode = activeSoundMode
+            if (mode != AlarmSoundMode.OFF) {
+                playPcm(triplePcmFor(mode), mode)
+            } else {
+                delay(AlarmPattern.BURST_MS)
+            }
+            // The voice uses the pause, so that it does not cover the pulses
+            val now = SystemClock.elapsedRealtime()
+            if (activeTts && isTtsReady && now - lastTtsSpokenMs > 7_500L) {
+                lastTtsSpokenMs = now
+                speakTtsWarning()
+            }
+        }
+    }
+
+    private fun triplePcmFor(mode: AlarmSoundMode): ShortArray =
+        if (mode == AlarmSoundMode.LOUD_SIREN) tripleSirenPcmBuffer else tripleBeepPcmBuffer
+
+    private fun triggerTripleVibration() {
+        runCatching {
+            val vib = vibrator ?: return
+            if (!vib.hasVibrator()) return
+            val off = AlarmPattern.PULSE_PERIOD_MS - AlarmPattern.PULSE_ON_MS
+            val timings = LongArray(AlarmPattern.PULSE_COUNT * 2) { index ->
+                when {
+                    index == 0 -> 0L
+                    index % 2 == 1 -> AlarmPattern.PULSE_ON_MS
+                    else -> off
+                }
+            }
+            vib.vibrate(VibrationEffect.createWaveform(timings, -1))
+        }
     }
 
     private fun speakTtsWarning() {
@@ -172,6 +236,10 @@ class SpeedAlertController(context: Context) {
             AlarmSoundMode.LOUD_SIREN -> loudSirenPcmBuffer
             else -> fastBeepPcmBuffer
         }
+        playPcm(pcmBuffer, mode)
+    }
+
+    private suspend fun playPcm(pcmBuffer: ShortArray, mode: AlarmSoundMode) {
         val playedWithAudioTrack = runCatching {
             val bufferBytes = pcmBuffer.size * 2
             val minBuf = AudioTrack.getMinBufferSize(
@@ -208,7 +276,11 @@ class SpeedAlertController(context: Context) {
                 runCatching { track.release() }
             }
             true
-        }.getOrDefault(false)
+        }.getOrElse { error ->
+            // A stopped alarm is not an audio error. Do not play the fallback tone for it.
+            if (error is CancellationException) throw error
+            false
+        }
 
         if (!playedWithAudioTrack) {
             runCatching {
@@ -245,6 +317,23 @@ class SpeedAlertController(context: Context) {
         writeToneSegment(pcm, offset = 0, length = seg, freqHz = 980.0)
         writeToneSegment(pcm, offset = seg + gap, length = seg, freqHz = 1480.0)
         writeToneSegment(pcm, offset = (seg + gap) * 2, length = seg, freqHz = 1760.0)
+        return pcm
+    }
+
+    /** Three equal pulses. Each pulse has a first and a second half tone. */
+    private fun generateTriplePcm(firstHz: Double, secondHz: Double): ShortArray {
+        fun samples(ms: Long) = (SAMPLE_RATE_HZ * ms / 1000L).toInt()
+        val half = samples(AlarmPattern.PULSE_ON_MS) / 2
+        val pcm = ShortArray(samples(AlarmPattern.BURST_MS))
+        repeat(AlarmPattern.PULSE_COUNT) { pulse ->
+            val offset = samples(pulse * AlarmPattern.PULSE_PERIOD_MS)
+            if (firstHz == secondHz) {
+                writeToneSegment(pcm, offset, half * 2, firstHz)
+            } else {
+                writeToneSegment(pcm, offset, half, firstHz)
+                writeToneSegment(pcm, offset + half, half, secondHz)
+            }
+        }
         return pcm
     }
 

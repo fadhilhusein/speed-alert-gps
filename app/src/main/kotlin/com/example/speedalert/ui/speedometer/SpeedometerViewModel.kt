@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.speedalert.data.GpsTrackerEvent
 import com.example.speedalert.data.SharedPrefsSpeedRepository
 import com.example.speedalert.data.SpeedPreferencesRepository
+import com.example.speedalert.domain.AlarmPattern
 import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.GpsReading
 import com.example.speedalert.domain.GpsStatus
@@ -52,6 +53,7 @@ data class SpeedometerUiState(
     val speedBufferKmh: Int = 0,
     val gpsValidationDelaySec: Int = 0,
     val alarmSoundMode: AlarmSoundMode = AlarmSoundMode.LOUD_SIREN,
+    val alarmPattern: AlarmPattern = AlarmPattern.TRIPLE,
     val isVibrationEnabled: Boolean = true,
     val isTtsEnabled: Boolean = false,
     val isAlarmSnoozed: Boolean = false,
@@ -177,6 +179,7 @@ class SpeedometerViewModel(
             speedBufferKmh = initialSettings.speedBufferKmh,
             gpsValidationDelaySec = initialSettings.gpsValidationDelaySec,
             alarmSoundMode = initialSettings.alarmSoundMode,
+            alarmPattern = initialSettings.alarmPattern,
             isVibrationEnabled = initialSettings.isVibrationEnabled,
             isTtsEnabled = initialSettings.isTtsEnabled,
             speedUnit = initialSettings.speedUnit,
@@ -522,6 +525,13 @@ class SpeedometerViewModel(
         val next = modes[(_uiState.value.alarmSoundMode.ordinal + 1) % modes.size]
         preferencesRepository.saveAlarmSoundMode(next)
         _uiState.update { it.copy(alarmSoundMode = next) }
+    }
+
+    fun cycleAlarmPattern() {
+        val patterns = AlarmPattern.entries
+        val next = patterns[(_uiState.value.alarmPattern.ordinal + 1) % patterns.size]
+        preferencesRepository.saveAlarmPattern(next)
+        _uiState.update { it.copy(alarmPattern = next) }
     }
 
     fun toggleSound() {

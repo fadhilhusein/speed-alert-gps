@@ -3,6 +3,7 @@ package com.example.speedalert.ui.speedometer
 import com.example.speedalert.data.GpsTrackerEvent
 import com.example.speedalert.data.SpeedPreferencesRepository
 import com.example.speedalert.data.SpeedSettings
+import com.example.speedalert.domain.AlarmPattern
 import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.GpsReading
 import com.example.speedalert.domain.GpsStatus
@@ -45,6 +46,10 @@ private class FakeSpeedPreferencesRepository(
         settings = settings.copy(alarmSoundMode = mode)
     }
 
+    override fun saveAlarmPattern(pattern: AlarmPattern) {
+        settings = settings.copy(alarmPattern = pattern)
+    }
+
     override fun saveSoundEnabled(enabled: Boolean) {
         settings = settings.copy(
             alarmSoundMode = if (enabled) AlarmSoundMode.LOUD_SIREN else AlarmSoundMode.OFF
@@ -65,6 +70,20 @@ private class FakeSpeedPreferencesRepository(
 }
 
 class SpeedometerViewModelTest {
+
+    @Test
+    fun tripleAlarmPatternIsDefaultAndChangeIsSaved() {
+        val repo = FakeSpeedPreferencesRepository()
+        val vm = SpeedometerViewModel(repo)
+        assertEquals(AlarmPattern.TRIPLE, vm.uiState.value.alarmPattern)
+
+        vm.cycleAlarmPattern()
+        assertEquals(AlarmPattern.CONTINUOUS, vm.uiState.value.alarmPattern)
+        assertEquals(AlarmPattern.CONTINUOUS, SpeedometerViewModel(repo).uiState.value.alarmPattern)
+
+        vm.cycleAlarmPattern()
+        assertEquals(AlarmPattern.TRIPLE, repo.settings.alarmPattern)
+    }
 
     @Test
     fun approximateLocationMovesMapWithoutSpeedLock() {

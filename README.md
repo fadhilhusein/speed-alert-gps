@@ -16,6 +16,7 @@ Aplikasi Android **Live GPS Speedometer** (Kotlin + Jetpack Compose) dengan peng
   - **Multi-Window:** Tata letak ringkas otomatis saat aplikasi berada di jendela Split-Screen yang sempit.
 - **Peringatan Overspeed Aktif:**
   - Latar belakang berkedip merah darurat, sirene kabin (`AudioTrack` / `USAGE_ALARM`), peringatan suara **TTS Bahasa Indonesia**, getaran haptik, dan tombol *Redam 30 Detik*.
+  - **Pola alarm:** `3x, lalu jeda` (bawaan) atau `Terus-menerus`. Pola ini mengatur suara, getar, dan kedip layar.
 - **Mode Simulasi GPS:** Uji speedometer, alarm merah berkedip, dan pergerakan kendaraan di peta secara langsung tanpa perlu berkendara.
 
 ## Cara Install APK di HP Android

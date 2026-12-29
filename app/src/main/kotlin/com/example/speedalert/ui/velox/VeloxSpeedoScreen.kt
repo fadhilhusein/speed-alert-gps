@@ -1,11 +1,5 @@
 package com.example.speedalert.ui.velox
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,16 +48,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.domain.SpeedCalculator
+import com.example.speedalert.ui.alarm.rememberAlarmFlashLevel
 import com.example.speedalert.ui.speedometer.LandscapeRightMode
 import com.example.speedalert.ui.speedometer.RambuTab
 import com.example.speedalert.ui.speedometer.SpeedometerUiState
-import com.example.speedalert.ui.speedometer.formatRambuClock
 import com.example.speedalert.ui.theme.ChakraPetchFontFamily
 import com.example.speedalert.ui.theme.DmSansFontFamily
 import com.example.speedalert.ui.theme.IbmPlexMonoFontFamily
 import com.example.speedalert.ui.theme.SpaceGroteskFontFamily
 import com.example.speedalert.ui.theme.VeloxColors
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private val QUICK_PRESETS = listOf(
@@ -94,16 +86,7 @@ fun VeloxSpeedoPortraitScreen(
     onGpsActionClick: () -> Unit,
 ) {
     val isOverspeed = uiState.isOverspeeding
-    val infiniteTransition = rememberInfiniteTransition(label = "veloxPortraitFlash")
-    val flashPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 340, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "veloxFlashPhase",
-    )
+    val flashPhase = rememberAlarmFlashLevel(uiState)
 
     val screenBg = when {
         isOverspeed && !uiState.isAlarmSnoozed -> lerp(VeloxColors.BgAlarm, VeloxColors.BgAlarmFlash, flashPhase)
@@ -371,16 +354,7 @@ fun VeloxSpeedoLandscapeScreen(
     onGpsActionClick: () -> Unit,
 ) {
     val isOverspeed = uiState.isOverspeeding
-    val infiniteTransition = rememberInfiniteTransition(label = "veloxLandscapeFlash")
-    val flashPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 340, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "veloxLsFlashPhase",
-    )
+    val flashPhase = rememberAlarmFlashLevel(uiState)
 
     val screenBg = when {
         isOverspeed && !uiState.isAlarmSnoozed -> lerp(VeloxColors.BgAlarm, VeloxColors.BgAlarmFlash, flashPhase)

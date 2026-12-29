@@ -2,6 +2,7 @@ package com.example.speedalert.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.speedalert.domain.AlarmPattern
 import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.SpeedUnit
 import com.example.speedalert.domain.UiDesignStyle
@@ -14,6 +15,7 @@ data class SpeedSettings(
     val speedBufferKmh: Int = 0,
     val gpsValidationDelaySec: Int = 0,
     val alarmSoundMode: AlarmSoundMode = AlarmSoundMode.LOUD_SIREN,
+    val alarmPattern: AlarmPattern = AlarmPattern.TRIPLE,
     val isVibrationEnabled: Boolean = true,
     val isTtsEnabled: Boolean = false,
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
@@ -31,6 +33,7 @@ interface SpeedPreferencesRepository {
     fun saveSpeedBufferKmh(bufferKmh: Int)
     fun saveGpsValidationDelaySec(delaySec: Int)
     fun saveAlarmSoundMode(mode: AlarmSoundMode)
+    fun saveAlarmPattern(pattern: AlarmPattern)
     fun saveSoundEnabled(enabled: Boolean)
     fun saveVibrationEnabled(enabled: Boolean)
     fun saveTtsEnabled(enabled: Boolean)
@@ -56,6 +59,9 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
             if (legacySound) AlarmSoundMode.LOUD_SIREN else AlarmSoundMode.OFF
         }
 
+        val patternName = prefs.getString(KEY_ALARM_PATTERN, null)
+        val pattern = AlarmPattern.entries.firstOrNull { it.name == patternName } ?: AlarmPattern.TRIPLE
+
         return SpeedSettings(
             uiDesignStyle = style,
             speedLimitKmh = prefs.getInt(KEY_SPEED_LIMIT_KMH, DEFAULT_SPEED_LIMIT_KMH)
@@ -66,6 +72,7 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
             speedBufferKmh = prefs.getInt(KEY_SPEED_BUFFER_KMH, 0).coerceIn(0, 10),
             gpsValidationDelaySec = prefs.getInt(KEY_GPS_VALIDATION_DELAY_SEC, 0).coerceIn(0, 5),
             alarmSoundMode = soundMode,
+            alarmPattern = pattern,
             isVibrationEnabled = prefs.getBoolean(KEY_VIBRATION_ENABLED, true),
             isTtsEnabled = prefs.getBoolean(KEY_TTS_ENABLED, false),
             speedUnit = unit,
@@ -105,6 +112,10 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
             .apply()
     }
 
+    override fun saveAlarmPattern(pattern: AlarmPattern) {
+        prefs.edit().putString(KEY_ALARM_PATTERN, pattern.name).apply()
+    }
+
     override fun saveSoundEnabled(enabled: Boolean) {
         saveAlarmSoundMode(if (enabled) AlarmSoundMode.LOUD_SIREN else AlarmSoundMode.OFF)
     }
@@ -130,6 +141,7 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
         private const val KEY_SPEED_BUFFER_KMH = "speed_buffer_kmh"
         private const val KEY_GPS_VALIDATION_DELAY_SEC = "gps_validation_delay_sec"
         private const val KEY_ALARM_SOUND_MODE = "alarm_sound_mode"
+        private const val KEY_ALARM_PATTERN = "alarm_pattern"
         private const val KEY_SOUND_ENABLED = "sound_enabled"
         private const val KEY_VIBRATION_ENABLED = "vibration_enabled"
         private const val KEY_TTS_ENABLED = "tts_enabled"

@@ -1,13 +1,8 @@
 package com.example.speedalert.ui.speedometer
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -71,6 +66,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.GpsStatus
+import com.example.speedalert.ui.alarm.rememberAlarmFlashLevel
 import com.example.speedalert.ui.theme.OverpassFontFamily
 import com.example.speedalert.ui.theme.RambuColors
 import kotlin.math.abs
@@ -107,17 +103,8 @@ fun KecepatanPortraitScreen(
         label = "portraitSpeedLevel",
     )
 
-    // Flashing red pulse when overspeeding (strong flash while ringing, calmer when snoozed)
-    val infiniteTransition = rememberInfiniteTransition(label = "rambuRedFlash")
-    val flashPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "redFlashAlpha",
-    )
+    // Red flash while the alarm is active. It follows the selected alarm pattern.
+    val flashPhase = rememberAlarmFlashLevel(uiState)
 
     val targetBaseBg = when {
         !hasSpeed -> RambuColors.Slate
@@ -484,16 +471,7 @@ private fun rememberDrivingFieldColors(uiState: SpeedometerUiState): DrivingFiel
     val isApproaching = uiState.isApproachingLimit
     val hasSpeed = uiState.hasReadableSpeed
 
-    val infiniteTransition = rememberInfiniteTransition(label = "landscapeRedFlash")
-    val flashPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "landscapeFlashPhase",
-    )
+    val flashPhase = rememberAlarmFlashLevel(uiState)
 
     val targetBaseBg = when {
         !hasSpeed -> RambuColors.Slate

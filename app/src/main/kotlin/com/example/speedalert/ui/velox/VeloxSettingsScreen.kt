@@ -81,6 +81,7 @@ fun VeloxSettingsPortraitScreen(
     onSpeedLimitAdjust: (Int) -> Unit,
     onSelectUnit: (SpeedUnit) -> Unit,
     onCycleBuffer: () -> Unit,
+    onCycleAlarmPattern: () -> Unit,
     onCycleValidationDelay: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleVibration: () -> Unit,
@@ -152,6 +153,7 @@ fun VeloxSettingsPortraitScreen(
             GpsTriggerRulesCard(
                 uiState = uiState,
                 onCycleBuffer = onCycleBuffer,
+                onCycleAlarmPattern = onCycleAlarmPattern,
                 onCycleValidationDelay = onCycleValidationDelay,
             )
 
@@ -199,6 +201,7 @@ fun VeloxSettingsLandscapeScreen(
     onSpeedLimitAdjust: (Int) -> Unit,
     onSelectUnit: (SpeedUnit) -> Unit,
     onCycleBuffer: () -> Unit,
+    onCycleAlarmPattern: () -> Unit,
     onCycleValidationDelay: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleVibration: () -> Unit,
@@ -302,6 +305,7 @@ fun VeloxSettingsLandscapeScreen(
                     GpsTriggerRulesCard(
                         uiState = uiState,
                         onCycleBuffer = onCycleBuffer,
+                        onCycleAlarmPattern = onCycleAlarmPattern,
                         onCycleValidationDelay = onCycleValidationDelay,
                     )
                     AlertOutputModesCard(
@@ -596,6 +600,7 @@ private fun RoadPresetRow(
 private fun GpsTriggerRulesCard(
     uiState: SpeedometerUiState,
     onCycleBuffer: () -> Unit,
+    onCycleAlarmPattern: () -> Unit,
     onCycleValidationDelay: () -> Unit,
 ) {
     val dispBuffer = SpeedCalculator.convertFromKmh(uiState.speedBufferKmh.toFloat(), uiState.speedUnit).roundToInt()
@@ -614,6 +619,13 @@ private fun GpsTriggerRulesCard(
                 subtitle = "Alarm berbunyi mulai ${uiState.displayTriggerSpeed} ${uiState.speedUnit.label}",
                 badgeText = "+$dispBuffer ${uiState.speedUnit.label}",
                 onClick = onCycleBuffer,
+            )
+            HorizontalDivider(thickness = 1.dp, color = VeloxColors.BorderSubtle)
+            RuleItemRow(
+                title = "Pola Alarm",
+                subtitle = "Untuk suara, getar, dan kedip layar",
+                badgeText = uiState.alarmPattern.label,
+                onClick = onCycleAlarmPattern,
             )
             HorizontalDivider(thickness = 1.dp, color = VeloxColors.BorderSubtle)
             RuleItemRow(

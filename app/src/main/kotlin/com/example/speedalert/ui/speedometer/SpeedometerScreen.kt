@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -34,9 +36,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.speedalert.alert.SpeedAlertController
 import com.example.speedalert.data.GpsSpeedTracker
 import com.example.speedalert.data.SharedPrefsSpeedRepository
+import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.domain.SpeedUnit
 import com.example.speedalert.domain.UiDesignStyle
+import com.example.speedalert.ui.alarm.LocalAlarmStartMs
 import com.example.speedalert.ui.velox.VeloxHistoryLandscapeScreen
 import com.example.speedalert.ui.velox.VeloxHistoryPortraitScreen
 import com.example.speedalert.ui.velox.VeloxHudScreen
@@ -166,8 +170,14 @@ fun SpeedometerRoute() {
         }
     }
 
+    // One start time keeps the sound, the vibration and the screen flash together
+    val alarmStartMs = remember(uiState.shouldPlayActiveAlarm, uiState.alarmPattern, isForeground) {
+        SystemClock.elapsedRealtime()
+    }
+
     // Play/stop audible siren, Indonesian TTS, & vibration
     LaunchedEffect(
+        alarmStartMs,
         uiState.shouldPlayActiveAlarm,
         uiState.alarmSoundMode,
         uiState.isVibrationEnabled,
@@ -179,6 +189,8 @@ fun SpeedometerRoute() {
             soundMode = uiState.alarmSoundMode,
             vibrationEnabled = uiState.isVibrationEnabled,
             ttsEnabled = uiState.isTtsEnabled,
+            pattern = uiState.alarmPattern,
+            startedAtMs = alarmStartMs,
         )
     }
 
@@ -196,73 +208,81 @@ fun SpeedometerRoute() {
     }
 
     val handleTestAlarm = {
-        alertController.playTestAlarmPreview(
-            soundMode = uiState.alarmSoundMode,
-            vibrationEnabled = uiState.isVibrationEnabled,
-            ttsEnabled = uiState.isTtsEnabled,
-        )
+        // The simulated overspeed below starts the real alarm. A preview at the same time would
+        // mix two rhythms, so it plays only when the real alarm is silent.
+        if (uiState.alarmSoundMode == AlarmSoundMode.OFF || uiState.isAlarmSnoozed) {
+            alertController.playTestAlarmPreview(
+                soundMode = uiState.alarmSoundMode,
+                vibrationEnabled = uiState.isVibrationEnabled,
+                ttsEnabled = uiState.isTtsEnabled,
+                pattern = uiState.alarmPattern,
+            )
+        }
         viewModel.setLimitEnabled(true)
         viewModel.setSimulationMode(true)
         viewModel.setSimulatedSpeedKmh((uiState.speedLimitKmh + 14).coerceAtMost(180).toFloat())
         viewModel.selectTab(RambuTab.KECEPATAN)
     }
 
-    SpeedometerScreen(
-        uiState = uiState,
-        nowMs = nowMs,
-        onAllowLocationClick = requestLocationPermission,
-        onDismissOnboarding = viewModel::dismissPermissionOnboarding,
-        onSelectTab = viewModel::selectTab,
-        onToggleLandscapeMenu = viewModel::toggleLandscapeMenuCollapsed,
-        onSelectRightMode = viewModel::setLandscapeRightMode,
-        onToggleMapDarkTheme = viewModel::toggleMapDarkTheme,
-        onLaunchGoogleMaps = {
-            launchGoogleMapsAdjacentOrFallback(
-                context = context,
-                latitude = uiState.lastLatitude,
-                longitude = uiState.lastLongitude,
-            )
-        },
-        onSnoozeAlarm = {
-            val duration = if (uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK) 30_000L else 3_600_000L
-            viewModel.snoozeAlarm(duration)
-        },
-        onUnsnoozeAlarm = viewModel::unsnoozeAlarm,
-        onRaiseLimitNextTier = viewModel::raiseSpeedLimitToNextTier,
-        onLimitEnabledChange = viewModel::setLimitEnabled,
-        onSpeedLimitChange = viewModel::setSpeedLimitKmh,
-        onSpeedLimitAdjust = viewModel::adjustSpeedLimitKmh,
-        onSelectUnit = viewModel::setSpeedUnit,
-        onToggleUnit = viewModel::toggleSpeedUnit,
-        onCycleEarlyWarning = viewModel::cycleEarlyWarningKmh,
-        onCycleBuffer = viewModel::cycleSpeedBufferKmh,
-        onCycleValidationDelay = viewModel::cycleGpsValidationDelaySec,
-        onCycleAlarmSound = viewModel::cycleAlarmSoundMode,
-        onToggleSound = viewModel::toggleSound,
-        onToggleVibration = viewModel::toggleVibration,
-        onToggleTts = viewModel::toggleTts,
-        onToggleTripPause = viewModel::toggleTripPause,
-        onToggleHudMirror = viewModel::toggleHudMirror,
-        onToggleSimulation = { enabled ->
-            viewModel.setSimulationMode(enabled)
-            if (enabled && uiState.simulatedSpeedKmh == 0f) {
-                viewModel.setSimulatedSpeedKmh((uiState.speedLimitKmh - 16).coerceAtLeast(20).toFloat())
-            }
-        },
-        onSimulatedSpeedChange = viewModel::setSimulatedSpeedKmh,
-        onResetTrip = viewModel::resetTrip,
-        onExportGpx = handleExportGpx,
-        onTestAlarm = handleTestAlarm,
-        onSwitchUiStyle = viewModel::toggleUiDesignStyle,
-        onGpsActionClick = {
-            when {
-                uiState.isSimulationMode -> viewModel.selectTab(RambuTab.ALARM)
-                uiState.gpsStatus == GpsStatus.NO_PERMISSION -> requestLocationPermission()
-                uiState.gpsStatus == GpsStatus.GPS_DISABLED -> openLocationSettings()
-                else -> Unit
-            }
-        },
-    )
+    CompositionLocalProvider(LocalAlarmStartMs provides alarmStartMs) {
+        SpeedometerScreen(
+            uiState = uiState,
+            nowMs = nowMs,
+            onAllowLocationClick = requestLocationPermission,
+            onDismissOnboarding = viewModel::dismissPermissionOnboarding,
+            onSelectTab = viewModel::selectTab,
+            onToggleLandscapeMenu = viewModel::toggleLandscapeMenuCollapsed,
+            onSelectRightMode = viewModel::setLandscapeRightMode,
+            onToggleMapDarkTheme = viewModel::toggleMapDarkTheme,
+            onLaunchGoogleMaps = {
+                launchGoogleMapsAdjacentOrFallback(
+                    context = context,
+                    latitude = uiState.lastLatitude,
+                    longitude = uiState.lastLongitude,
+                )
+            },
+            onSnoozeAlarm = {
+                val duration = if (uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK) 30_000L else 3_600_000L
+                viewModel.snoozeAlarm(duration)
+            },
+            onUnsnoozeAlarm = viewModel::unsnoozeAlarm,
+            onRaiseLimitNextTier = viewModel::raiseSpeedLimitToNextTier,
+            onLimitEnabledChange = viewModel::setLimitEnabled,
+            onSpeedLimitChange = viewModel::setSpeedLimitKmh,
+            onSpeedLimitAdjust = viewModel::adjustSpeedLimitKmh,
+            onSelectUnit = viewModel::setSpeedUnit,
+            onToggleUnit = viewModel::toggleSpeedUnit,
+            onCycleEarlyWarning = viewModel::cycleEarlyWarningKmh,
+            onCycleBuffer = viewModel::cycleSpeedBufferKmh,
+            onCycleValidationDelay = viewModel::cycleGpsValidationDelaySec,
+            onCycleAlarmSound = viewModel::cycleAlarmSoundMode,
+            onCycleAlarmPattern = viewModel::cycleAlarmPattern,
+            onToggleSound = viewModel::toggleSound,
+            onToggleVibration = viewModel::toggleVibration,
+            onToggleTts = viewModel::toggleTts,
+            onToggleTripPause = viewModel::toggleTripPause,
+            onToggleHudMirror = viewModel::toggleHudMirror,
+            onToggleSimulation = { enabled ->
+                viewModel.setSimulationMode(enabled)
+                if (enabled && uiState.simulatedSpeedKmh == 0f) {
+                    viewModel.setSimulatedSpeedKmh((uiState.speedLimitKmh - 16).coerceAtLeast(20).toFloat())
+                }
+            },
+            onSimulatedSpeedChange = viewModel::setSimulatedSpeedKmh,
+            onResetTrip = viewModel::resetTrip,
+            onExportGpx = handleExportGpx,
+            onTestAlarm = handleTestAlarm,
+            onSwitchUiStyle = viewModel::toggleUiDesignStyle,
+            onGpsActionClick = {
+                when {
+                    uiState.isSimulationMode -> viewModel.selectTab(RambuTab.ALARM)
+                    uiState.gpsStatus == GpsStatus.NO_PERMISSION -> requestLocationPermission()
+                    uiState.gpsStatus == GpsStatus.GPS_DISABLED -> openLocationSettings()
+                    else -> Unit
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -288,6 +308,7 @@ fun SpeedometerScreen(
     onCycleBuffer: () -> Unit,
     onCycleValidationDelay: () -> Unit,
     onCycleAlarmSound: () -> Unit,
+    onCycleAlarmPattern: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleVibration: () -> Unit,
     onToggleTts: () -> Unit,
@@ -402,6 +423,7 @@ fun SpeedometerScreen(
                             onSpeedLimitAdjust = onSpeedLimitAdjust,
                             onSelectUnit = onSelectUnit,
                             onCycleBuffer = onCycleBuffer,
+                            onCycleAlarmPattern = onCycleAlarmPattern,
                             onCycleValidationDelay = onCycleValidationDelay,
                             onToggleSound = onToggleSound,
                             onToggleVibration = onToggleVibration,
@@ -420,6 +442,7 @@ fun SpeedometerScreen(
                             onSpeedLimitAdjust = onSpeedLimitAdjust,
                             onSelectUnit = onSelectUnit,
                             onCycleBuffer = onCycleBuffer,
+                            onCycleAlarmPattern = onCycleAlarmPattern,
                             onCycleValidationDelay = onCycleValidationDelay,
                             onToggleSound = onToggleSound,
                             onToggleVibration = onToggleVibration,
@@ -485,6 +508,7 @@ fun SpeedometerScreen(
                             onToggleVibration = onToggleVibration,
                             onToggleTts = onToggleTts,
                             onCycleBuffer = onCycleBuffer,
+                            onCycleAlarmPattern = onCycleAlarmPattern,
                             onToggleSimulation = onToggleSimulation,
                             onSimulatedSpeedChange = onSimulatedSpeedChange,
                             onSwitchUiStyle = onSwitchUiStyle,
@@ -500,6 +524,7 @@ fun SpeedometerScreen(
                             onToggleVibration = onToggleVibration,
                             onToggleTts = onToggleTts,
                             onCycleBuffer = onCycleBuffer,
+                            onCycleAlarmPattern = onCycleAlarmPattern,
                             onToggleSimulation = onToggleSimulation,
                             onSimulatedSpeedChange = onSimulatedSpeedChange,
                             onSwitchUiStyle = onSwitchUiStyle,
