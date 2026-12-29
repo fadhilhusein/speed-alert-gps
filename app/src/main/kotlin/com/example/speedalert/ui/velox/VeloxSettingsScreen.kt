@@ -47,6 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.speedalert.domain.AlarmPattern
 import com.example.speedalert.domain.SpeedCalculator
 import com.example.speedalert.domain.SpeedUnit
 import com.example.speedalert.domain.UiDesignStyle
@@ -82,6 +83,7 @@ fun VeloxSettingsPortraitScreen(
     onSelectUnit: (SpeedUnit) -> Unit,
     onCycleBuffer: () -> Unit,
     onCycleAlarmPattern: () -> Unit,
+    onAlarmPauseChange: (Int) -> Unit,
     onCycleValidationDelay: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleVibration: () -> Unit,
@@ -154,6 +156,7 @@ fun VeloxSettingsPortraitScreen(
                 uiState = uiState,
                 onCycleBuffer = onCycleBuffer,
                 onCycleAlarmPattern = onCycleAlarmPattern,
+                onAlarmPauseChange = onAlarmPauseChange,
                 onCycleValidationDelay = onCycleValidationDelay,
             )
 
@@ -202,6 +205,7 @@ fun VeloxSettingsLandscapeScreen(
     onSelectUnit: (SpeedUnit) -> Unit,
     onCycleBuffer: () -> Unit,
     onCycleAlarmPattern: () -> Unit,
+    onAlarmPauseChange: (Int) -> Unit,
     onCycleValidationDelay: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleVibration: () -> Unit,
@@ -306,6 +310,7 @@ fun VeloxSettingsLandscapeScreen(
                         uiState = uiState,
                         onCycleBuffer = onCycleBuffer,
                         onCycleAlarmPattern = onCycleAlarmPattern,
+                        onAlarmPauseChange = onAlarmPauseChange,
                         onCycleValidationDelay = onCycleValidationDelay,
                     )
                     AlertOutputModesCard(
@@ -601,6 +606,7 @@ private fun GpsTriggerRulesCard(
     uiState: SpeedometerUiState,
     onCycleBuffer: () -> Unit,
     onCycleAlarmPattern: () -> Unit,
+    onAlarmPauseChange: (Int) -> Unit,
     onCycleValidationDelay: () -> Unit,
 ) {
     val dispBuffer = SpeedCalculator.convertFromKmh(uiState.speedBufferKmh.toFloat(), uiState.speedUnit).roundToInt()
@@ -627,6 +633,18 @@ private fun GpsTriggerRulesCard(
                 badgeText = uiState.alarmPattern.label,
                 onClick = onCycleAlarmPattern,
             )
+            if (uiState.alarmPattern == AlarmPattern.TRIPLE) {
+                HorizontalDivider(thickness = 1.dp, color = VeloxColors.BorderSubtle)
+                RuleItemRow(
+                    title = "Jeda Alarm",
+                    subtitle = "Setelah 3 bip. Ketuk untuk menambah 5 detik",
+                    badgeText = "${uiState.alarmPauseSec} dtk",
+                    onClick = {
+                        val next = uiState.alarmPauseSec + AlarmPattern.PAUSE_STEP_SEC
+                        onAlarmPauseChange(if (next > AlarmPattern.MAX_PAUSE_SEC) AlarmPattern.MIN_PAUSE_SEC else next)
+                    },
+                )
+            }
             HorizontalDivider(thickness = 1.dp, color = VeloxColors.BorderSubtle)
             RuleItemRow(
                 title = "Jeda Validasi Sinyal GPS",

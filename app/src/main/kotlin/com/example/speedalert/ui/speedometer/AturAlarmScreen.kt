@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Vibration
@@ -69,11 +70,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import com.example.speedalert.domain.AlarmPattern
 import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.SpeedCalculator
 import com.example.speedalert.ui.theme.OverpassFontFamily
@@ -107,6 +111,7 @@ fun AturAlarmScreen(
     onToggleTts: () -> Unit,
     onCycleBuffer: () -> Unit,
     onCycleAlarmPattern: () -> Unit,
+    onAlarmPauseChange: (Int) -> Unit,
     onSwitchUiStyle: () -> Unit,
 ) {
     Column(
@@ -206,6 +211,7 @@ fun AturAlarmScreen(
                 onToggleTts = onToggleTts,
                 onCycleBuffer = onCycleBuffer,
                 onCycleAlarmPattern = onCycleAlarmPattern,
+                onAlarmPauseChange = onAlarmPauseChange,
                 onToggleSimulation = onToggleSimulation,
                 onSimulatedSpeedChange = onSimulatedSpeedChange,
                 onSwitchUiStyle = onSwitchUiStyle,
@@ -235,6 +241,7 @@ fun AturAlarmLandscapeScreen(
     onToggleTts: () -> Unit,
     onCycleBuffer: () -> Unit,
     onCycleAlarmPattern: () -> Unit,
+    onAlarmPauseChange: (Int) -> Unit,
     onToggleSimulation: (Boolean) -> Unit,
     onSimulatedSpeedChange: (Float) -> Unit,
     onSwitchUiStyle: () -> Unit,
@@ -321,6 +328,7 @@ fun AturAlarmLandscapeScreen(
                     onToggleTts = onToggleTts,
                     onCycleBuffer = onCycleBuffer,
                     onCycleAlarmPattern = onCycleAlarmPattern,
+                    onAlarmPauseChange = onAlarmPauseChange,
                     onToggleSimulation = onToggleSimulation,
                     onSimulatedSpeedChange = onSimulatedSpeedChange,
                     onSwitchUiStyle = onSwitchUiStyle,
@@ -435,6 +443,7 @@ private fun AlarmOptionsList(
     onToggleTts: () -> Unit,
     onCycleBuffer: () -> Unit,
     onCycleAlarmPattern: () -> Unit,
+    onAlarmPauseChange: (Int) -> Unit,
     onToggleSimulation: (Boolean) -> Unit,
     onSimulatedSpeedChange: (Float) -> Unit,
     onSwitchUiStyle: () -> Unit,
@@ -481,6 +490,10 @@ private fun AlarmOptionsList(
             valueText = uiState.alarmPattern.label,
             onClick = onCycleAlarmPattern,
         )
+
+        if (uiState.alarmPattern == AlarmPattern.TRIPLE) {
+            AlarmPauseRow(pauseSec = uiState.alarmPauseSec, onPauseChange = onAlarmPauseChange)
+        }
 
         AlarmOptionSwitchRow(
             icon = Icons.Rounded.Vibration,
@@ -768,6 +781,8 @@ private fun InteractiveZoneRuler(
 private fun StepperSquareButton(
     icon: ImageVector,
     contentDescription: String,
+    size: Dp = 60.dp,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -775,17 +790,92 @@ private fun StepperSquareButton(
         color = RambuColors.White,
         border = BorderStroke(2.dp, RambuColors.Line),
         modifier = Modifier
-            .size(60.dp)
+            .size(size)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = RambuColors.Ink,
-                modifier = Modifier.size(30.dp),
+                tint = if (enabled) RambuColors.Ink else RambuColors.Line,
+                modifier = Modifier.size(size / 2),
             )
+        }
+    }
+}
+
+/** Input for the pause between two groups of three pulses. */
+@Composable
+private fun AlarmPauseRow(pauseSec: Int, onPauseChange: (Int) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = 1.dp, color = RambuColors.Line)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // The landscape pane of a small phone has no room for the icon
+            val showIcon = maxWidth >= 340.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 74.dp)
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (showIcon) 14.dp else 8.dp),
+            ) {
+                if (showIcon) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = RambuColors.Ink,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Jeda alarm",
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp,
+                        color = RambuColors.Ink,
+                    )
+                    Text(
+                        text = "Setelah 3 bip",
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        color = RambuColors.Muted,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    StepperSquareButton(
+                        icon = Icons.Rounded.Remove,
+                        contentDescription = "Kurangi jeda ${AlarmPattern.PAUSE_STEP_SEC} detik",
+                        size = 48.dp,
+                        enabled = pauseSec > AlarmPattern.MIN_PAUSE_SEC,
+                        onClick = { onPauseChange(pauseSec - AlarmPattern.PAUSE_STEP_SEC) },
+                    )
+                    Text(
+                        text = "$pauseSec dtk",
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 16.sp,
+                        color = RambuColors.Green,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.width(52.dp),
+                    )
+                    StepperSquareButton(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = "Tambah jeda ${AlarmPattern.PAUSE_STEP_SEC} detik",
+                        size = 48.dp,
+                        enabled = pauseSec < AlarmPattern.MAX_PAUSE_SEC,
+                        onClick = { onPauseChange(pauseSec + AlarmPattern.PAUSE_STEP_SEC) },
+                    )
+                }
+            }
         }
     }
 }

@@ -54,6 +54,7 @@ data class SpeedometerUiState(
     val gpsValidationDelaySec: Int = 0,
     val alarmSoundMode: AlarmSoundMode = AlarmSoundMode.LOUD_SIREN,
     val alarmPattern: AlarmPattern = AlarmPattern.TRIPLE,
+    val alarmPauseSec: Int = AlarmPattern.DEFAULT_PAUSE_SEC,
     val isVibrationEnabled: Boolean = true,
     val isTtsEnabled: Boolean = false,
     val isAlarmSnoozed: Boolean = false,
@@ -180,6 +181,7 @@ class SpeedometerViewModel(
             gpsValidationDelaySec = initialSettings.gpsValidationDelaySec,
             alarmSoundMode = initialSettings.alarmSoundMode,
             alarmPattern = initialSettings.alarmPattern,
+            alarmPauseSec = initialSettings.alarmPauseSec,
             isVibrationEnabled = initialSettings.isVibrationEnabled,
             isTtsEnabled = initialSettings.isTtsEnabled,
             speedUnit = initialSettings.speedUnit,
@@ -532,6 +534,12 @@ class SpeedometerViewModel(
         val next = patterns[(_uiState.value.alarmPattern.ordinal + 1) % patterns.size]
         preferencesRepository.saveAlarmPattern(next)
         _uiState.update { it.copy(alarmPattern = next) }
+    }
+
+    fun setAlarmPauseSec(pauseSec: Int) {
+        val clamped = pauseSec.coerceIn(AlarmPattern.MIN_PAUSE_SEC, AlarmPattern.MAX_PAUSE_SEC)
+        preferencesRepository.saveAlarmPauseSec(clamped)
+        _uiState.update { it.copy(alarmPauseSec = clamped) }
     }
 
     fun toggleSound() {

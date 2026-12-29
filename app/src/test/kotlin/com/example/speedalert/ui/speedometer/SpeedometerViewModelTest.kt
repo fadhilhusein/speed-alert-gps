@@ -50,6 +50,10 @@ private class FakeSpeedPreferencesRepository(
         settings = settings.copy(alarmPattern = pattern)
     }
 
+    override fun saveAlarmPauseSec(pauseSec: Int) {
+        settings = settings.copy(alarmPauseSec = pauseSec)
+    }
+
     override fun saveSoundEnabled(enabled: Boolean) {
         settings = settings.copy(
             alarmSoundMode = if (enabled) AlarmSoundMode.LOUD_SIREN else AlarmSoundMode.OFF
@@ -70,6 +74,21 @@ private class FakeSpeedPreferencesRepository(
 }
 
 class SpeedometerViewModelTest {
+
+    @Test
+    fun alarmPauseDefaultsToTenSecondsAndStaysInRange() {
+        val repo = FakeSpeedPreferencesRepository()
+        val vm = SpeedometerViewModel(repo)
+        assertEquals(10, vm.uiState.value.alarmPauseSec)
+
+        vm.setAlarmPauseSec(15)
+        assertEquals(15, SpeedometerViewModel(repo).uiState.value.alarmPauseSec)
+
+        vm.setAlarmPauseSec(0)
+        assertEquals(5, vm.uiState.value.alarmPauseSec)
+        vm.setAlarmPauseSec(65)
+        assertEquals(60, vm.uiState.value.alarmPauseSec)
+    }
 
     @Test
     fun tripleAlarmPatternIsDefaultAndChangeIsSaved() {

@@ -20,12 +20,15 @@ fun rememberAlarmFlashLevel(uiState: SpeedometerUiState): Float {
     val startMs = LocalAlarmStartMs.current
     val isActive = uiState.shouldPlayActiveAlarm
     val pattern = uiState.alarmPattern
+    val pauseSec = uiState.alarmPauseSec
     var level by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isActive, pattern, startMs) {
+    LaunchedEffect(isActive, pattern, pauseSec, startMs) {
         level = 0f
         while (isActive) {
-            withFrameMillis { level = pattern.flashLevel(SystemClock.elapsedRealtime() - startMs) }
+            withFrameMillis {
+                level = pattern.flashLevel(SystemClock.elapsedRealtime() - startMs, pauseSec)
+            }
         }
     }
     return level

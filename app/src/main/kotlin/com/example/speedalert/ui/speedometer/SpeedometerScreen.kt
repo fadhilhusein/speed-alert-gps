@@ -171,7 +171,12 @@ fun SpeedometerRoute() {
     }
 
     // One start time keeps the sound, the vibration and the screen flash together
-    val alarmStartMs = remember(uiState.shouldPlayActiveAlarm, uiState.alarmPattern, isForeground) {
+    val alarmStartMs = remember(
+        uiState.shouldPlayActiveAlarm,
+        uiState.alarmPattern,
+        uiState.alarmPauseSec,
+        isForeground,
+    ) {
         SystemClock.elapsedRealtime()
     }
 
@@ -190,6 +195,7 @@ fun SpeedometerRoute() {
             vibrationEnabled = uiState.isVibrationEnabled,
             ttsEnabled = uiState.isTtsEnabled,
             pattern = uiState.alarmPattern,
+            pauseSec = uiState.alarmPauseSec,
             startedAtMs = alarmStartMs,
         )
     }
@@ -257,6 +263,7 @@ fun SpeedometerRoute() {
             onCycleValidationDelay = viewModel::cycleGpsValidationDelaySec,
             onCycleAlarmSound = viewModel::cycleAlarmSoundMode,
             onCycleAlarmPattern = viewModel::cycleAlarmPattern,
+            onAlarmPauseChange = viewModel::setAlarmPauseSec,
             onToggleSound = viewModel::toggleSound,
             onToggleVibration = viewModel::toggleVibration,
             onToggleTts = viewModel::toggleTts,
@@ -309,6 +316,7 @@ fun SpeedometerScreen(
     onCycleValidationDelay: () -> Unit,
     onCycleAlarmSound: () -> Unit,
     onCycleAlarmPattern: () -> Unit,
+    onAlarmPauseChange: (Int) -> Unit,
     onToggleSound: () -> Unit,
     onToggleVibration: () -> Unit,
     onToggleTts: () -> Unit,
@@ -424,6 +432,7 @@ fun SpeedometerScreen(
                             onSelectUnit = onSelectUnit,
                             onCycleBuffer = onCycleBuffer,
                             onCycleAlarmPattern = onCycleAlarmPattern,
+                            onAlarmPauseChange = onAlarmPauseChange,
                             onCycleValidationDelay = onCycleValidationDelay,
                             onToggleSound = onToggleSound,
                             onToggleVibration = onToggleVibration,
@@ -443,6 +452,7 @@ fun SpeedometerScreen(
                             onSelectUnit = onSelectUnit,
                             onCycleBuffer = onCycleBuffer,
                             onCycleAlarmPattern = onCycleAlarmPattern,
+                            onAlarmPauseChange = onAlarmPauseChange,
                             onCycleValidationDelay = onCycleValidationDelay,
                             onToggleSound = onToggleSound,
                             onToggleVibration = onToggleVibration,
@@ -509,6 +519,7 @@ fun SpeedometerScreen(
                             onToggleTts = onToggleTts,
                             onCycleBuffer = onCycleBuffer,
                             onCycleAlarmPattern = onCycleAlarmPattern,
+                            onAlarmPauseChange = onAlarmPauseChange,
                             onToggleSimulation = onToggleSimulation,
                             onSimulatedSpeedChange = onSimulatedSpeedChange,
                             onSwitchUiStyle = onSwitchUiStyle,
@@ -525,6 +536,7 @@ fun SpeedometerScreen(
                             onToggleTts = onToggleTts,
                             onCycleBuffer = onCycleBuffer,
                             onCycleAlarmPattern = onCycleAlarmPattern,
+                            onAlarmPauseChange = onAlarmPauseChange,
                             onToggleSimulation = onToggleSimulation,
                             onSimulatedSpeedChange = onSimulatedSpeedChange,
                             onSwitchUiStyle = onSwitchUiStyle,

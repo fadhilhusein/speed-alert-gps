@@ -83,6 +83,7 @@ class SpeedAlertController(context: Context) {
         vibrationEnabled: Boolean,
         ttsEnabled: Boolean = false,
         pattern: AlarmPattern = AlarmPattern.TRIPLE,
+        pauseSec: Int = AlarmPattern.DEFAULT_PAUSE_SEC,
         startedAtMs: Long = SystemClock.elapsedRealtime(),
     ) {
         val soundEnabled = soundMode != AlarmSoundMode.OFF
@@ -111,7 +112,7 @@ class SpeedAlertController(context: Context) {
         alertJob?.cancel()
         alertJob = scope.launch {
             if (pattern == AlarmPattern.TRIPLE) {
-                runTriplePattern(startedAtMs)
+                runTriplePattern(startedAtMs, pauseSec)
                 return@launch
             }
             var lastTtsSpokenMs = 0L
@@ -172,10 +173,10 @@ class SpeedAlertController(context: Context) {
     }
 
     /** Three pulses, then a pause. Each group starts at a fixed time, in step with the screen flash. */
-    private suspend fun runTriplePattern(startedAtMs: Long) {
+    private suspend fun runTriplePattern(startedAtMs: Long, pauseSec: Int) {
         var lastTtsSpokenMs = 0L
         while (true) {
-            delay(AlarmPattern.msUntilNextBurst(SystemClock.elapsedRealtime() - startedAtMs))
+            delay(AlarmPattern.msUntilNextBurst(SystemClock.elapsedRealtime() - startedAtMs, pauseSec))
             if (activeVibration) triggerTripleVibration()
             val mode = activeSoundMode
             if (mode != AlarmSoundMode.OFF) {
