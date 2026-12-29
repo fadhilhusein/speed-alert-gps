@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -25,7 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -50,6 +55,8 @@ import com.example.speedalert.ui.velox.VeloxSpeedoLandscapeScreen
 import com.example.speedalert.ui.velox.VeloxSpeedoPortraitScreen
 import com.example.speedalert.ui.velox.launchGoogleMapsAdjacentOrFallback
 import kotlinx.coroutines.delay
+
+private const val VELOX_SMALL_WINDOW_MAX_FONT_SCALE = 1.1f
 
 @Composable
 fun SpeedometerRoute() {
@@ -374,124 +381,139 @@ fun SpeedometerScreen(
         }
 
         if (isVelox) {
-            // Page 1: VELOX GPS Tactical Dark UI (8 Portrait & Landscape Screens + HUD)
-            val effectiveTab = if (uiState.isOverspeeding && !uiState.isAlarmSnoozed && uiState.selectedTab != RambuTab.HUD) {
-                RambuTab.KECEPATAN
+            // Velox sets only font sizes. Without this, its small labels inherit the 24 sp line
+            // height of the Material body style and no longer fit in their cards.
+            // Small windows have fixed-height cards, so very large system fonts are limited there.
+            val systemDensity = LocalDensity.current
+            val isSmallWindow = minOf(maxWidth, maxHeight) < 400.dp
+            val veloxDensity = if (isSmallWindow && systemDensity.fontScale > VELOX_SMALL_WINDOW_MAX_FONT_SCALE) {
+                Density(systemDensity.density, VELOX_SMALL_WINDOW_MAX_FONT_SCALE)
             } else {
-                uiState.selectedTab
+                systemDensity
             }
-
-            when (effectiveTab) {
-                RambuTab.KECEPATAN -> {
-                    if (isLandscape) {
-                        VeloxSpeedoLandscapeScreen(
-                            uiState = uiState,
-                            nowMs = nowMs,
-                            onSelectTab = onSelectTab,
-                            onToggleLandscapeMenu = onToggleLandscapeMenu,
-                            onSelectRightMode = onSelectRightMode,
-                            onToggleMapDarkTheme = onToggleMapDarkTheme,
-                            onLaunchGoogleMaps = onLaunchGoogleMaps,
-                            onLimitEnabledChange = onLimitEnabledChange,
-                            onSpeedLimitChange = onSpeedLimitChange,
-                            onSpeedLimitAdjust = onSpeedLimitAdjust,
-                            onSnooze30s = onSnoozeAlarm,
-                            onUnsnooze = onUnsnoozeAlarm,
-                            onRaiseLimitNextTier = onRaiseLimitNextTier,
-                            onToggleTripPause = onToggleTripPause,
-                            onToggleUnit = onToggleUnit,
-                            onGpsActionClick = onGpsActionClick,
-                        )
-                    } else {
-                        VeloxSpeedoPortraitScreen(
-                            uiState = uiState,
-                            nowMs = nowMs,
-                            onSelectTab = onSelectTab,
-                            onLimitEnabledChange = onLimitEnabledChange,
-                            onSpeedLimitAdjust = onSpeedLimitAdjust,
-                            onSnooze30s = onSnoozeAlarm,
-                            onUnsnooze = onUnsnoozeAlarm,
-                            onRaiseLimitNextTier = onRaiseLimitNextTier,
-                            onToggleTripPause = onToggleTripPause,
-                            onToggleUnit = onToggleUnit,
-                            onGpsActionClick = onGpsActionClick,
-                        )
-                    }
+            CompositionLocalProvider(
+                LocalTextStyle provides TextStyle.Default,
+                LocalDensity provides veloxDensity,
+            ) {
+                // Page 1: VELOX GPS Tactical Dark UI (8 Portrait & Landscape Screens + HUD)
+                val effectiveTab = if (uiState.isOverspeeding && !uiState.isAlarmSnoozed && uiState.selectedTab != RambuTab.HUD) {
+                    RambuTab.KECEPATAN
+                } else {
+                    uiState.selectedTab
                 }
 
-                RambuTab.ALARM -> {
-                    if (isLandscape) {
-                        VeloxSettingsLandscapeScreen(
+                when (effectiveTab) {
+                    RambuTab.KECEPATAN -> {
+                        if (isLandscape) {
+                            VeloxSpeedoLandscapeScreen(
+                                uiState = uiState,
+                                nowMs = nowMs,
+                                onSelectTab = onSelectTab,
+                                onToggleLandscapeMenu = onToggleLandscapeMenu,
+                                onSelectRightMode = onSelectRightMode,
+                                onToggleMapDarkTheme = onToggleMapDarkTheme,
+                                onLaunchGoogleMaps = onLaunchGoogleMaps,
+                                onLimitEnabledChange = onLimitEnabledChange,
+                                onSpeedLimitChange = onSpeedLimitChange,
+                                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                                onSnooze30s = onSnoozeAlarm,
+                                onUnsnooze = onUnsnoozeAlarm,
+                                onRaiseLimitNextTier = onRaiseLimitNextTier,
+                                onToggleTripPause = onToggleTripPause,
+                                onToggleUnit = onToggleUnit,
+                                onGpsActionClick = onGpsActionClick,
+                            )
+                        } else {
+                            VeloxSpeedoPortraitScreen(
+                                uiState = uiState,
+                                nowMs = nowMs,
+                                onSelectTab = onSelectTab,
+                                onLimitEnabledChange = onLimitEnabledChange,
+                                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                                onSnooze30s = onSnoozeAlarm,
+                                onUnsnooze = onUnsnoozeAlarm,
+                                onRaiseLimitNextTier = onRaiseLimitNextTier,
+                                onToggleTripPause = onToggleTripPause,
+                                onToggleUnit = onToggleUnit,
+                                onGpsActionClick = onGpsActionClick,
+                            )
+                        }
+                    }
+
+                    RambuTab.ALARM -> {
+                        if (isWideLandscape) {
+                            VeloxSettingsLandscapeScreen(
+                                uiState = uiState,
+                                nowMs = nowMs,
+                                onSelectTab = onSelectTab,
+                                onToggleLandscapeMenu = onToggleLandscapeMenu,
+                                onLimitEnabledChange = onLimitEnabledChange,
+                                onSpeedLimitChange = onSpeedLimitChange,
+                                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                                onSelectUnit = onSelectUnit,
+                                onCycleBuffer = onCycleBuffer,
+                                onCycleAlarmPattern = onCycleAlarmPattern,
+                                onAlarmPauseChange = onAlarmPauseChange,
+                                onCycleValidationDelay = onCycleValidationDelay,
+                                onToggleSound = onToggleSound,
+                                onToggleVibration = onToggleVibration,
+                                onToggleTts = onToggleTts,
+                                onToggleSimulation = onToggleSimulation,
+                                onSimulatedSpeedChange = onSimulatedSpeedChange,
+                                onTestAlarmClick = onTestAlarm,
+                                onSwitchUiStyle = onSwitchUiStyle,
+                            )
+                        } else {
+                            VeloxSettingsPortraitScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onLimitEnabledChange = onLimitEnabledChange,
+                                onSpeedLimitChange = onSpeedLimitChange,
+                                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                                onSelectUnit = onSelectUnit,
+                                onCycleBuffer = onCycleBuffer,
+                                onCycleAlarmPattern = onCycleAlarmPattern,
+                                onAlarmPauseChange = onAlarmPauseChange,
+                                onCycleValidationDelay = onCycleValidationDelay,
+                                onToggleSound = onToggleSound,
+                                onToggleVibration = onToggleVibration,
+                                onToggleTts = onToggleTts,
+                                onToggleSimulation = onToggleSimulation,
+                                onSimulatedSpeedChange = onSimulatedSpeedChange,
+                                onTestAlarmClick = onTestAlarm,
+                                onSwitchUiStyle = onSwitchUiStyle,
+                            )
+                        }
+                    }
+
+                    RambuTab.PERJALANAN -> {
+                        if (isWideLandscape) {
+                            VeloxHistoryLandscapeScreen(
+                                uiState = uiState,
+                                nowMs = nowMs,
+                                onSelectTab = onSelectTab,
+                                onToggleLandscapeMenu = onToggleLandscapeMenu,
+                                onExportGpxClick = onExportGpx,
+                                onResetTripClick = onResetTrip,
+                            )
+                        } else {
+                            VeloxHistoryPortraitScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onExportGpxClick = onExportGpx,
+                                onResetTripClick = onResetTrip,
+                            )
+                        }
+                    }
+
+                    RambuTab.HUD -> {
+                        VeloxHudScreen(
                             uiState = uiState,
-                            nowMs = nowMs,
+                            isLandscape = isLandscape,
+                            onToggleMirror = onToggleHudMirror,
                             onSelectTab = onSelectTab,
-                            onToggleLandscapeMenu = onToggleLandscapeMenu,
-                            onLimitEnabledChange = onLimitEnabledChange,
-                            onSpeedLimitChange = onSpeedLimitChange,
-                            onSpeedLimitAdjust = onSpeedLimitAdjust,
-                            onSelectUnit = onSelectUnit,
-                            onCycleBuffer = onCycleBuffer,
-                            onCycleAlarmPattern = onCycleAlarmPattern,
-                            onAlarmPauseChange = onAlarmPauseChange,
-                            onCycleValidationDelay = onCycleValidationDelay,
-                            onToggleSound = onToggleSound,
-                            onToggleVibration = onToggleVibration,
-                            onToggleTts = onToggleTts,
-                            onToggleSimulation = onToggleSimulation,
-                            onSimulatedSpeedChange = onSimulatedSpeedChange,
-                            onTestAlarmClick = onTestAlarm,
-                            onSwitchUiStyle = onSwitchUiStyle,
-                        )
-                    } else {
-                        VeloxSettingsPortraitScreen(
-                            uiState = uiState,
-                            onSelectTab = onSelectTab,
-                            onLimitEnabledChange = onLimitEnabledChange,
-                            onSpeedLimitChange = onSpeedLimitChange,
-                            onSpeedLimitAdjust = onSpeedLimitAdjust,
-                            onSelectUnit = onSelectUnit,
-                            onCycleBuffer = onCycleBuffer,
-                            onCycleAlarmPattern = onCycleAlarmPattern,
-                            onAlarmPauseChange = onAlarmPauseChange,
-                            onCycleValidationDelay = onCycleValidationDelay,
-                            onToggleSound = onToggleSound,
-                            onToggleVibration = onToggleVibration,
-                            onToggleTts = onToggleTts,
-                            onToggleSimulation = onToggleSimulation,
-                            onSimulatedSpeedChange = onSimulatedSpeedChange,
-                            onTestAlarmClick = onTestAlarm,
-                            onSwitchUiStyle = onSwitchUiStyle,
                         )
                     }
-                }
-
-                RambuTab.PERJALANAN -> {
-                    if (isLandscape) {
-                        VeloxHistoryLandscapeScreen(
-                            uiState = uiState,
-                            nowMs = nowMs,
-                            onSelectTab = onSelectTab,
-                            onToggleLandscapeMenu = onToggleLandscapeMenu,
-                            onExportGpxClick = onExportGpx,
-                            onResetTripClick = onResetTrip,
-                        )
-                    } else {
-                        VeloxHistoryPortraitScreen(
-                            uiState = uiState,
-                            onSelectTab = onSelectTab,
-                            onExportGpxClick = onExportGpx,
-                            onResetTripClick = onResetTrip,
-                        )
-                    }
-                }
-
-                RambuTab.HUD -> {
-                    VeloxHudScreen(
-                        uiState = uiState,
-                        isLandscape = isLandscape,
-                        onToggleMirror = onToggleHudMirror,
-                        onSelectTab = onSelectTab,
-                    )
                 }
             }
         } else {

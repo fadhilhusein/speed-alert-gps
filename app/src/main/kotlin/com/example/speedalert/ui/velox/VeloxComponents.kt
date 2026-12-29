@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -532,7 +533,22 @@ fun VeloxSpeedometerStage(
         modifier = modifier,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val isCompact = maxHeight < 285.dp
+            // The dial fills the space between the header tags and the status pill
+            val isNarrow = maxWidth < 280.dp
+            val headerHeight = 40.dp
+            val footerHeight = 44.dp
+            val dialStroke = if (maxHeight < 285.dp) 14.dp else 16.dp
+            val dialRadius = minOf(
+                (maxWidth - 32.dp - dialStroke) / 2,
+                (maxHeight - headerHeight - footerHeight - dialStroke) / 1.5f,
+            ).coerceAtLeast(40.dp)
+            val dialHeight = dialRadius * 1.5f + dialStroke
+            val dialTop = headerHeight + ((maxHeight - headerHeight - footerHeight - dialHeight) / 2).coerceAtLeast(0.dp)
+            val dialCenterY = dialTop + dialStroke / 2 + dialRadius
+            val showScaleNumbers = dialRadius >= 108.dp
+            // Three digits must fit inside the ticks and the scale numbers
+            val digitSpace = dialRadius - dialStroke / 2 - if (showScaleNumbers) 38.dp else 18.dp
+            val digitSize = (digitSpace * 2 / 1.95f).coerceIn(28.dp, 78.dp)
 
             // Top-left & Top-right header tags
             Row(
@@ -543,9 +559,9 @@ fun VeloxSpeedometerStage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val leftTagText = when {
-                    isOverspeed -> String.format(Locale.US, "ALARM TERPICU • %02d:%02d DTK", activeAlarmSeconds / 60, activeAlarmSeconds % 60)
-                    uiState.isSimulationMode -> "MODE SIMULASI • UJI LIVE"
-                    else -> "GNSS DOPPLER • 10Hz"
+                    isOverspeed -> String.format(Locale.US, if (isNarrow) "ALARM %02d:%02d" else "ALARM TERPICU • %02d:%02d", activeAlarmSeconds / 60, activeAlarmSeconds % 60)
+                    uiState.isSimulationMode -> if (isNarrow) "SIMULASI" else "MODE SIMULASI • UJI LIVE"
+                    else -> if (isNarrow) "GPS" else "SPEEDOMETER GPS"
                 }
                 Text(
                     text = leftTagText,
@@ -553,6 +569,11 @@ fun VeloxSpeedometerStage(
                     fontWeight = if (isOverspeed) FontWeight.SemiBold else FontWeight.Medium,
                     fontSize = 10.sp,
                     color = if (isOverspeed) VeloxColors.DangerPink else VeloxColors.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                 )
 
                 if (isOverspeed) {
@@ -570,6 +591,8 @@ fun VeloxSpeedometerStage(
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             color = Color(0xFFB91C1C),
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
@@ -588,6 +611,8 @@ fun VeloxSpeedometerStage(
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             color = VeloxColors.AccentAmber,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
@@ -595,15 +620,11 @@ fun VeloxSpeedometerStage(
             }
 
             // 240° Radial Speed Dial Canvas
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 18.dp, bottom = 26.dp, start = 18.dp, end = 18.dp),
-            ) {
-                val strokeW = if (isCompact) 14.dp.toPx() else 16.dp.toPx()
-                val diameter = minOf(size.width * 0.86f, size.height * 1.05f).coerceAtLeast(100f)
-                val radius = diameter / 2f
-                val center = Offset(size.width / 2f, size.height * 0.56f)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeW = dialStroke.toPx()
+                val radius = dialRadius.toPx()
+                val diameter = radius * 2f
+                val center = Offset(size.width / 2f, dialCenterY.toPx())
                 val topLeft = Offset(center.x - radius, center.y - radius)
                 val arcSize = Size(diameter, diameter)
 
@@ -669,7 +690,7 @@ fun VeloxSpeedometerStage(
                         cap = StrokeCap.Round,
                     )
 
-                    if (isMajor && !isCompact) {
+                    if (isMajor && showScaleNumbers) {
                         val scaleVal = ((maxScale / majorSteps) * (i / minorPerMajor)).roundToInt()
                         val labelR = innerR - 12.dp.toPx()
                         val lx = center.x + (labelR * cos(rad)).toFloat()
@@ -754,10 +775,11 @@ fun VeloxSpeedometerStage(
             }
 
             // Center Chakra Petch Speed Readout
+            val digitSp = with(LocalDensity.current) { digitSize.toSp() }
             Column(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(top = 12.dp),
+                    .align(Alignment.TopCenter)
+                    .offset(y = dialCenterY - digitSize * 0.62f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -765,12 +787,14 @@ fun VeloxSpeedometerStage(
                     style = TextStyle(
                         fontFamily = ChakraPetchFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (isCompact) 66.sp else 74.sp,
-                        lineHeight = if (isCompact) 64.sp else 70.sp,
+                        fontSize = digitSp,
+                        lineHeight = digitSp,
                         fontFeatureSettings = "tnum",
                         color = if (isOverspeed) Color.White else VeloxColors.TextPrimary,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 Text(
                     text = if (uiState.speedUnit == SpeedUnit.KMH) "KM / JAM" else "MILES / H",
@@ -790,35 +814,35 @@ fun VeloxSpeedometerStage(
                     border = VeloxColors.BorderStrong,
                     fg = VeloxColors.TextSecondary,
                     icon = Icons.Rounded.Warning,
-                    text = "MENUNGGU SINYAL SATELIT GPS",
+                    text = if (isNarrow) "MENUNGGU GPS" else "MENUNGGU SINYAL SATELIT GPS",
                 )
                 isOverspeed -> PillSpec(
                     bg = VeloxColors.StatusDanger,
                     border = VeloxColors.StatusDanger,
                     fg = Color.White,
                     icon = Icons.Rounded.KeyboardDoubleArrowUp,
-                    text = "+${uiState.excessDisplaySpeed} ${uiState.speedUnit.label.uppercase()} DI ATAS BATAS ${uiState.displaySpeedLimit}",
+                    text = if (isNarrow) "+${uiState.excessDisplaySpeed} ${uiState.speedUnit.label.uppercase()} DI ATAS" else "+${uiState.excessDisplaySpeed} ${uiState.speedUnit.label.uppercase()} DI ATAS BATAS ${uiState.displaySpeedLimit}",
                 )
                 isApproaching -> PillSpec(
                     bg = VeloxColors.AccentAmberSoft,
                     border = VeloxColors.AccentAmberBorder,
                     fg = VeloxColors.AccentAmber,
                     icon = Icons.Rounded.Warning,
-                    text = "WASPADA • ${uiState.remainingToLimitDisplaySpeed} ${uiState.speedUnit.label.uppercase()} KE BATAS",
+                    text = if (isNarrow) "WASPADA • ${uiState.remainingToLimitDisplaySpeed} ${uiState.speedUnit.label.uppercase()}" else "WASPADA • ${uiState.remainingToLimitDisplaySpeed} ${uiState.speedUnit.label.uppercase()} KE BATAS",
                 )
                 !uiState.isLimitEnabled -> PillSpec(
                     bg = VeloxColors.BgSurfaceAlt,
                     border = VeloxColors.BorderSubtle,
                     fg = VeloxColors.TextSecondary,
                     icon = Icons.Rounded.VerifiedUser,
-                    text = "ALARM BATAS KECEPATAN NONAKTIF",
+                    text = if (isNarrow) "ALARM NONAKTIF" else "ALARM BATAS KECEPATAN NONAKTIF",
                 )
                 else -> PillSpec(
                     bg = VeloxColors.StatusSafeSoft,
                     border = VeloxColors.StatusSafeBorder,
                     fg = VeloxColors.StatusSafe,
                     icon = Icons.Rounded.VerifiedUser,
-                    text = "AMAN • ${uiState.remainingToLimitDisplaySpeed} ${uiState.speedUnit.label.uppercase()} DI BAWAH BATAS",
+                    text = if (isNarrow) "AMAN • SISA ${uiState.remainingToLimitDisplaySpeed} ${uiState.speedUnit.label.uppercase()}" else "AMAN • ${uiState.remainingToLimitDisplaySpeed} ${uiState.speedUnit.label.uppercase()} DI BAWAH BATAS",
                 )
             }
 
@@ -828,7 +852,7 @@ fun VeloxSpeedometerStage(
                 border = BorderStroke(1.dp, pillBorder),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 10.dp)
+                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
                     .height(28.dp),
             ) {
                 Row(
@@ -849,6 +873,7 @@ fun VeloxSpeedometerStage(
                         fontSize = 10.sp,
                         color = pillFg,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -923,13 +948,16 @@ fun formatVeloxDistanceDot(distance: Double): String {
     return String.format(Locale.US, "%.1f", distance)
 }
 
-fun formatVeloxGpsBadgeText(uiState: SpeedometerUiState, includeHz: Boolean = false): String {
+fun formatVeloxGpsBadgeText(uiState: SpeedometerUiState): String {
     return when {
-        uiState.isSimulationMode -> if (includeHz) "SIMULASI • 10Hz" else "SIMULASI GPS"
+        uiState.isSimulationMode -> "SIMULASI GPS"
         uiState.gpsStatus == GpsStatus.LOCKED -> {
             val satPart = if (uiState.satellitesUsed > 0) "${uiState.satellitesUsed} SAT" else "GPS OK"
             val accPart = uiState.gpsAccuracyMeters?.let { "±${String.format(Locale.US, "%.1f", it)}m" } ?: "LOCK"
-            if (includeHz) "$satPart • $accPart • 10Hz" else "$satPart • $accPart"
+            "$satPart • $accPart"
+        }
+        uiState.gpsStatus == GpsStatus.SEARCHING && uiState.satellitesVisible > 0 -> {
+            "MENCARI ${uiState.satellitesUsed}/${uiState.satellitesVisible} SAT"
         }
         uiState.gpsStatus == GpsStatus.SEARCHING -> "MENCARI SAT..."
         uiState.gpsStatus == GpsStatus.GPS_DISABLED -> "GPS MATI"

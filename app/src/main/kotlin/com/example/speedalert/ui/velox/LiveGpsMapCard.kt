@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -92,6 +93,8 @@ fun LiveGpsMapCard(
                 color = VeloxColors.TextPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 10.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(VeloxColors.BgCanvas.copy(alpha = 0.7f))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
@@ -299,7 +302,10 @@ fun GoogleMapsDockSlotCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = VeloxColors.AccentAmber,

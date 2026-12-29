@@ -207,7 +207,6 @@ fun VeloxSpeedoPortraitScreen(
 
                     VeloxGpsBadge(
                         uiState = uiState,
-                        includeHz = false,
                         onClick = onGpsActionClick,
                     )
                 }
@@ -262,7 +261,7 @@ fun VeloxSpeedoPortraitScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     VeloxTelemetryTile(
-                        label = "JARAK TRIP",
+                        label = "JARAK",
                         value = formatVeloxDistanceDot(uiState.displayTripDistance),
                         unit = uiState.speedUnit.distanceLabel,
                         modifier = Modifier.weight(1f),
@@ -311,7 +310,7 @@ fun VeloxSpeedoPortraitScreen(
                             color = VeloxColors.TextSecondary,
                         )
                         Text(
-                            text = "OLED NIGHT • AUTO-LOCK",
+                            text = "LAYAR TETAP MENYALA",
                             fontFamily = IbmPlexMonoFontFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 10.sp,
@@ -413,7 +412,6 @@ fun VeloxSpeedoLandscapeScreen(
                     )
                     VeloxGpsBadge(
                         uiState = uiState,
-                        includeHz = false,
                         onClick = onGpsActionClick,
                     )
                 }
@@ -513,7 +511,6 @@ fun VeloxSpeedoLandscapeScreen(
                                 }
                                 VeloxGpsBadge(
                                     uiState = uiState,
-                                    includeHz = !uiState.isLandscapeMenuCollapsed,
                                     onClick = onGpsActionClick,
                                 )
                             }
@@ -627,7 +624,7 @@ fun VeloxSpeedoLandscapeScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             VeloxTelemetryTile(
-                                                label = "JARAK TRIP",
+                                                label = "JARAK",
                                                 value = formatVeloxDistanceDot(uiState.displayTripDistance),
                                                 unit = uiState.speedUnit.distanceLabel,
                                                 modifier = Modifier.weight(1f),
@@ -790,11 +787,14 @@ private fun CompactLeftActionStrip(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Text(
-                        text = "BATAS ${uiState.displaySpeedLimit} ${uiState.speedUnit.label.uppercase()}",
+                        text = "BATAS ${uiState.displaySpeedLimit}",
                         fontFamily = ChakraPetchFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = VeloxColors.AccentAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
             }
@@ -826,7 +826,6 @@ private fun CompactLeftActionStrip(
 @Composable
 private fun VeloxGpsBadge(
     uiState: SpeedometerUiState,
-    includeHz: Boolean,
     onClick: () -> Unit,
 ) {
     val isGood = uiState.isSimulationMode || uiState.gpsStatus == GpsStatus.LOCKED
@@ -854,7 +853,7 @@ private fun VeloxGpsBadge(
                     .background(fg),
             )
             Text(
-                text = formatVeloxGpsBadgeText(uiState, includeHz),
+                text = formatVeloxGpsBadgeText(uiState),
                 fontFamily = IbmPlexMonoFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 10.sp,
@@ -874,7 +873,7 @@ private fun VeloxQuickLimitControlCard(
     onOpenAlarmTab: () -> Unit,
 ) {
     val subText = buildList {
-        if (uiState.isSoundEnabled) add("Sirene 95 dB")
+        if (uiState.isSoundEnabled) add("Sirene")
         if (uiState.isVibrationEnabled) add("Getar Haptik")
         if (uiState.isTtsEnabled) add("Suara TTS")
     }.let {
@@ -1056,11 +1055,12 @@ private fun VeloxQuickLimitControlCard(
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = label,
-                                    fontFamily = IbmPlexMonoFontFamily,
+                                    fontFamily = DmSansFontFamily,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     fontSize = 9.sp,
                                     color = if (active) VeloxColors.AccentAmber else VeloxColors.TextSecondary,
                                     maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -1077,7 +1077,7 @@ private fun VeloxActiveRouteBar(
     onToggleTripPause: () -> Unit,
 ) {
     val altPart = uiState.altitudeMeters?.let { " • Alt ${it.roundToInt()} mdpl" } ?: ""
-    val timerPart = "Durasi ${formatVeloxTripTimer(uiState.tripElapsedSeconds)}$altPart"
+    val timerPart = "${formatVeloxTripTimer(uiState.tripElapsedSeconds)}$altPart"
 
     Row(
         modifier = Modifier
@@ -1170,6 +1170,12 @@ private fun VeloxSirenStatusCard(
     uiState: SpeedometerUiState,
     snoozeRemainingSec: Int,
 ) {
+    val activeOutputs = when {
+        uiState.isSoundEnabled && uiState.isVibrationEnabled -> "Sirene & Getar Aktif"
+        uiState.isSoundEnabled -> "Sirene Aktif"
+        uiState.isVibrationEnabled -> "Getar Aktif"
+        else -> "Peringatan Layar Aktif"
+    }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = VeloxColors.BgAlarmCard,
@@ -1190,7 +1196,7 @@ private fun VeloxSirenStatusCard(
                         text = if (uiState.isAlarmSnoozed) {
                             "Sirene Diredam Sementara ($snoozeRemainingSec dtk)"
                         } else {
-                            "Sirene Darurat & Getar Aktif"
+                            activeOutputs
                         },
                         fontFamily = SpaceGroteskFontFamily,
                         fontWeight = FontWeight.Bold,
@@ -1198,7 +1204,7 @@ private fun VeloxSirenStatusCard(
                         color = VeloxColors.DangerPinkLight,
                     )
                     Text(
-                        text = "Otomatis berhenti saat laju turun < ${uiState.displayTriggerSpeed} ${uiState.speedUnit.label}",
+                        text = "Berhenti saat laju < ${uiState.displayTriggerSpeed} ${uiState.speedUnit.label}",
                         fontFamily = DmSansFontFamily,
                         fontWeight = FontWeight.Normal,
                         fontSize = 11.sp,
@@ -1206,7 +1212,7 @@ private fun VeloxSirenStatusCard(
                     )
                 }
                 Text(
-                    text = if (uiState.isAlarmSnoozed) "DIREDAM" else "VOL 95%",
+                    text = if (uiState.isAlarmSnoozed) "DIREDAM" else "AKTIF",
                     fontFamily = IbmPlexMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
@@ -1283,7 +1289,7 @@ private fun VeloxEmergencyActionStack(
                     )
                     if (compact && !uiState.isAlarmSnoozed) {
                         Text(
-                            text = "Sentuh sekali • Tetap memantau kecepatan GPS",
+                            text = "GPS tetap memantau kecepatan",
                             fontFamily = DmSansFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 10.sp,
@@ -1311,12 +1317,14 @@ private fun VeloxEmergencyActionStack(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Naikkan Batas → $nextTierDisplay ${uiState.speedUnit.label}",
+                        text = "Naikkan Batas → $nextTierDisplay",
                         fontFamily = DmSansFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
                         color = Color(0xFFFECACA),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
             }
@@ -1370,10 +1378,12 @@ private fun VeloxViolationLogStrip(uiState: SpeedometerUiState) {
                 color = VeloxColors.DangerPink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             )
             Text(
-                text = "● DIREKAM KE LOG",
+                text = "● DIREKAM",
                 fontFamily = IbmPlexMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,

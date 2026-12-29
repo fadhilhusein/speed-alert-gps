@@ -132,7 +132,7 @@ fun VeloxHistoryPortraitScreen(
             VeloxSpeedProfileChartCard(
                 uiState = uiState,
                 chartHeightDp = 152,
-                title = "Grafik Kecepatan vs Batas",
+                title = "Grafik Kecepatan",
             )
 
             // Alarm Events Log Section
@@ -254,7 +254,7 @@ fun VeloxHistoryLandscapeScreen(
                     VeloxSpeedProfileChartCard(
                         uiState = uiState,
                         chartHeightDp = 172,
-                        title = "Grafik Kecepatan GPS vs Batas",
+                        title = "Grafik Kecepatan",
                     )
                 }
 
@@ -341,7 +341,7 @@ private fun HistorySummaryRow(uiState: SpeedometerUiState) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         VeloxTelemetryTile(
-            label = "TOTAL JARAK",
+            label = "JARAK",
             value = formatVeloxDistanceDot(uiState.displayTripDistance),
             unit = uiState.speedUnit.distanceLabel,
             valueColor = VeloxColors.TextPrimary,
@@ -355,7 +355,7 @@ private fun HistorySummaryRow(uiState: SpeedometerUiState) {
             modifier = Modifier.weight(1f),
         )
         VeloxTelemetryTile(
-            label = "ALARM AKTIF",
+            label = "ALARM",
             value = uiState.overspeedCount.toString(),
             unit = "kali",
             valueColor = if (uiState.overspeedCount > 0) VeloxColors.StatusDanger else VeloxColors.StatusSafe,
@@ -397,6 +397,11 @@ private fun VeloxSpeedProfileChartCard(
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                     color = VeloxColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                 )
 
                 Row(
@@ -653,12 +658,17 @@ private fun VeloxViolationEventsSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "CATATAN ALARM TERPICU (${uiState.overspeedEvents.size})",
+                text = "CATATAN ALARM (${uiState.overspeedEvents.size})",
                 fontFamily = IbmPlexMonoFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 10.sp,
                 letterSpacing = 0.6.sp,
                 color = VeloxColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             )
             Text(
                 text = "Batas: ${uiState.displaySpeedLimit} ${uiState.speedUnit.label}",
@@ -760,7 +770,7 @@ private fun ViolationEventCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "$clockStr • Durasi ${event.durationSeconds} dtk • $actionNote",
+                        text = "$clockStr • ${event.durationSeconds} dtk • $actionNote",
                         fontFamily = DmSansFontFamily,
                         fontSize = 10.sp,
                         color = VeloxColors.TextSecondary,
@@ -828,7 +838,7 @@ private fun VeloxDrivingScoreStrip(uiState: SpeedometerUiState) {
 
 @Composable
 private fun VeloxHistoryFooterStrip(uiState: SpeedometerUiState) {
-    val elevText = uiState.altitudeMeters?.let { "ELEV +${it.roundToInt()} M • GNSS OK" } ?: "GNSS DOPPLER READY"
+    val elevText = uiState.altitudeMeters?.let { "ELEV ${it.roundToInt()} M" } ?: "ELEV -- M"
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = VeloxColors.BgStrip,
@@ -845,11 +855,16 @@ private fun VeloxHistoryFooterStrip(uiState: SpeedometerUiState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "AVG ${uiState.displayAverageSpeed} ${uiState.speedUnit.label.uppercase()} • DURASI ${uiState.tripDurationMinutes} MNT",
+                text = "AVG ${uiState.displayAverageSpeed} ${uiState.speedUnit.label.uppercase()} • ${uiState.tripDurationMinutes} MNT",
                 fontFamily = IbmPlexMonoFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 10.sp,
                 color = VeloxColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             )
             Text(
                 text = elevText,

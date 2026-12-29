@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.AlarmPattern
@@ -287,7 +288,7 @@ fun VeloxSettingsLandscapeScreen(
                 ) {
                     SpeedLimitTunerCard(
                         uiState = uiState,
-                        bigDigitSizeSp = 58,
+                        bigDigitSizeSp = 52,
                         onSpeedLimitChange = onSpeedLimitChange,
                         onSpeedLimitAdjust = onSpeedLimitAdjust,
                         onSelectUnit = onSelectUnit,
@@ -399,12 +400,17 @@ private fun SpeedLimitTunerCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BATAS MAKSIMAL PENGGUNA",
+                    text = "BATAS MAKSIMAL",
                     fontFamily = IbmPlexMonoFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 10.sp,
                     letterSpacing = 0.6.sp,
                     color = VeloxColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
                 )
 
                 // KM/J | MPH segmented toggle pill
@@ -456,7 +462,7 @@ private fun SpeedLimitTunerCard(
                         ),
                     )
                     Text(
-                        text = uiState.speedUnit.longLabel,
+                        text = uiState.speedUnit.label,
                         fontFamily = DmSansFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
@@ -671,7 +677,11 @@ private fun RuleItemRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+        ) {
             Text(
                 text = title,
                 fontFamily = DmSansFontFamily,
@@ -726,7 +736,7 @@ private fun AlertOutputModesCard(
         ) {
             OutputModeToggleRow(
                 icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                title = "Sirene Kabin (Vol 95%)",
+                title = "Sirene Kabin",
                 subtitle = "Prioritas di atas musik Bluetooth",
                 checked = uiState.isSoundEnabled,
                 onCheckedChange = { onToggleSound() },
