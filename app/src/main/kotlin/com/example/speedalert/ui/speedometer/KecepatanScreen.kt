@@ -1156,7 +1156,14 @@ private fun GpsStatusHeader(
             val acc = uiState.gpsAccuracyMeters?.let { ", ±${it.roundToInt()} m" } ?: ""
             Icons.Rounded.MyLocation to "GPS akurat$acc"
         }
-        uiState.gpsStatus == GpsStatus.SEARCHING -> Icons.Rounded.GpsNotFixed to "Mencari sinyal GPS"
+        uiState.gpsStatus == GpsStatus.SEARCHING -> {
+            val satellites = if (uiState.satellitesVisible > 0) {
+                ", ${uiState.satellitesUsed} dari ${uiState.satellitesVisible} satelit"
+            } else {
+                ""
+            }
+            Icons.Rounded.GpsNotFixed to "Mencari GPS$satellites"
+        }
         uiState.gpsStatus == GpsStatus.GPS_DISABLED -> Icons.Rounded.GpsOff to "GPS mati • Ketuk untuk aktifkan"
         else -> Icons.Rounded.GpsOff to "Izin lokasi mati • Ketuk untuk izinkan"
     }
@@ -1282,6 +1289,9 @@ private fun resolveDrivingStatusCopy(uiState: SpeedometerUiState): Pair<String, 
             val detail = when (uiState.gpsStatus) {
                 GpsStatus.NO_PERMISSION -> "Izin lokasi belum aktif. Ketuk status GPS di atas untuk mengizinkan akses."
                 GpsStatus.GPS_DISABLED -> "GPS perangkat belum menyala. Ketuk status GPS di atas untuk membuka pengaturan."
+                GpsStatus.SEARCHING if !uiState.hasLockedOnce -> {
+                    "Alarm belum aktif. Pindah ke tempat terbuka agar satelit terbaca."
+                }
                 else -> "Alarm dijeda dan aktif lagi saat sinyal kembali. Lihat speedometer kendaraan."
             }
             "Kecepatan tidak terbaca" to detail

@@ -67,6 +67,36 @@ private class FakeSpeedPreferencesRepository(
 class SpeedometerViewModelTest {
 
     @Test
+    fun approximateLocationMovesMapWithoutSpeedLock() {
+        val vm = SpeedometerViewModel(FakeSpeedPreferencesRepository())
+        vm.onLocationPermissionChanged(granted = true, isGpsProviderEnabled = true)
+        vm.onGpsEvent(GpsTrackerEvent.ApproximateLocation(-7.01, 110.42))
+        assertEquals(GpsStatus.SEARCHING, vm.uiState.value.gpsStatus)
+        assertEquals(-7.01, vm.uiState.value.lastLatitude!!, 0.0)
+        assertFalse(vm.uiState.value.hasReadableSpeed)
+    }
+
+    @Test
+    fun lostSignalClearsSpeedAfterTimeoutButRestartKeepsFreshFix() {
+        val vm = SpeedometerViewModel(FakeSpeedPreferencesRepository())
+        vm.onLocationPermissionChanged(granted = true, isGpsProviderEnabled = true)
+        vm.onGpsEvent(
+            GpsTrackerEvent.ReadingReceived(GpsReading(30f, 4f, -7.01, 110.42, System.currentTimeMillis()))
+        )
+        assertTrue(vm.uiState.value.isOverspeeding)
+
+        vm.onGpsEvent(GpsTrackerEvent.StatusChanged(GpsStatus.SEARCHING))
+        assertEquals(GpsStatus.LOCKED, vm.uiState.value.gpsStatus)
+
+        vm.checkGpsTimeout(System.currentTimeMillis() + 1_000L)
+        assertEquals(GpsStatus.LOCKED, vm.uiState.value.gpsStatus)
+
+        vm.checkGpsTimeout(System.currentTimeMillis() + 10_000L)
+        assertEquals(GpsStatus.SEARCHING, vm.uiState.value.gpsStatus)
+        assertFalse(vm.uiState.value.isOverspeeding)
+    }
+
+    @Test
     fun claudeRambuIsDefaultAndCanSwitchToVelox() {
         val repo = FakeSpeedPreferencesRepository()
         val vm = SpeedometerViewModel(repo)

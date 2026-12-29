@@ -113,6 +113,7 @@ fun SpeedometerRoute() {
         while (isForeground) {
             nowMs = System.currentTimeMillis()
             viewModel.checkSnoozeExpiry(nowMs)
+            viewModel.checkGpsTimeout(nowMs)
             viewModel.advanceSimulationTick(nowMs)
             delay(1_000L)
         }

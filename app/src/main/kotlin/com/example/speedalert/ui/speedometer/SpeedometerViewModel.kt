@@ -62,6 +62,7 @@ data class SpeedometerUiState(
     val gpsAccuracyMeters: Float? = null,
     val satellitesUsed: Int = 0,
     val satellitesVisible: Int = 0,
+    val hasLockedOnce: Boolean = false,
     val altitudeMeters: Double? = null,
     val bearingDegrees: Float? = null,
     val lastLatitude: Double? = null,
@@ -186,6 +187,7 @@ class SpeedometerViewModel(
     val uiState: StateFlow<SpeedometerUiState> = _uiState.asStateFlow()
 
     private var lastGpsReading: GpsReading? = null
+    private var lastFixReceivedAtMs = 0L
     private var movingSpeedSumKmh: Double = 0.0
     private var movingSampleCount: Int = 0
     private var wasOverspeeding: Boolean = false
@@ -308,6 +310,16 @@ class SpeedometerViewModel(
         }
     }
 
+    /** Removes the last speed when the signal stops, for example in a tunnel. */
+    fun checkGpsTimeout(nowMs: Long = System.currentTimeMillis()) {
+        if (_uiState.value.gpsStatus == GpsStatus.LOCKED &&
+            nowMs - lastFixReceivedAtMs >= GPS_FIX_TIMEOUT_MS
+        ) {
+            lastFixReceivedAtMs = 0L
+            onGpsEvent(GpsTrackerEvent.StatusChanged(GpsStatus.SEARCHING))
+        }
+    }
+
     fun raiseSpeedLimitToNextTier() {
         val current = _uiState.value.speedLimitKmh
         val nextTier = when {
@@ -356,7 +368,24 @@ class SpeedometerViewModel(
                 }
             }
 
+            is GpsTrackerEvent.ApproximateLocation -> {
+                _uiState.update { state ->
+                    if (state.isSimulationMode || state.gpsStatus == GpsStatus.LOCKED) {
+                        state
+                    } else {
+                        state.copy(lastLatitude = event.latitude, lastLongitude = event.longitude)
+                    }
+                }
+            }
+
             is GpsTrackerEvent.StatusChanged -> {
+                // The tracker restarts after each pause. Keep a fix that is still fresh.
+                if (event.status == GpsStatus.SEARCHING &&
+                    _uiState.value.gpsStatus == GpsStatus.LOCKED &&
+                    now - lastFixReceivedAtMs < GPS_FIX_TIMEOUT_MS
+                ) {
+                    return
+                }
                 _uiState.update { state ->
                     state.copy(
                         gpsStatus = event.status,
@@ -375,6 +404,7 @@ class SpeedometerViewModel(
 
             is GpsTrackerEvent.ReadingReceived -> {
                 val reading = event.reading
+                lastFixReceivedAtMs = now
                 val hadPreviousReading = lastGpsReading != null
                 val measuredKmh = SpeedCalculator.computeSpeedKmh(reading, lastGpsReading)
                 val deltaDistanceKm = if (_uiState.value.isTripPaused) {
@@ -415,6 +445,7 @@ class SpeedometerViewModel(
                     state.copy(
                         currentSpeedKmh = smoothedKmh,
                         gpsStatus = GpsStatus.LOCKED,
+                        hasLockedOnce = true,
                         gpsAccuracyMeters = reading.accuracyMeters,
                         altitudeMeters = reading.altitudeMeters ?: state.altitudeMeters,
                         bearingDegrees = reading.bearingDegrees ?: state.bearingDegrees,
@@ -714,6 +745,7 @@ class SpeedometerViewModel(
 
     companion object {
         private const val MAX_CHART_SAMPLES = 180
+        private const val GPS_FIX_TIMEOUT_MS = 6_000L
 
         fun factory(preferencesRepository: SpeedPreferencesRepository): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {

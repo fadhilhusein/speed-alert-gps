@@ -11,8 +11,8 @@ android {
     applicationId = "com.example.speedalert"
     minSdk = 26
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.4.1"
+    versionCode = 4
+    versionName = "1.4.2"
   }
 
   buildTypes {
