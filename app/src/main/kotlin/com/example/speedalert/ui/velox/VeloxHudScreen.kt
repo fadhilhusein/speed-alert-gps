@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.SpeedUnit
 import com.example.speedalert.ui.alarm.rememberAlarmFlashLevel
-import com.example.speedalert.ui.speedometer.RambuTab
+import com.example.speedalert.ui.speedometer.AppTab
 import com.example.speedalert.ui.speedometer.SpeedometerUiState
 import com.example.speedalert.ui.theme.ChakraPetchFontFamily
 import com.example.speedalert.ui.theme.DmSansFontFamily
@@ -53,7 +53,7 @@ fun VeloxHudScreen(
     uiState: SpeedometerUiState,
     isLandscape: Boolean,
     onToggleMirror: () -> Unit,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
 ) {
     val isOverspeed = uiState.isOverspeeding
     val isApproaching = uiState.isApproachingLimit
@@ -121,7 +121,7 @@ fun VeloxHudScreen(
                 border = BorderStroke(1.dp, VeloxColors.BorderSubtle),
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button) { onSelectTab(RambuTab.KECEPATAN) },
+                    .clickable(role = Role.Button) { onSelectTab(AppTab.KECEPATAN) },
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +214,7 @@ fun VeloxHudScreen(
 
         if (!isLandscape) {
             VeloxBottomTabBar(
-                selectedTab = RambuTab.HUD,
+                selectedTab = AppTab.HUD,
                 isAlarmState = isOverspeed,
                 onSelectTab = onSelectTab,
             )

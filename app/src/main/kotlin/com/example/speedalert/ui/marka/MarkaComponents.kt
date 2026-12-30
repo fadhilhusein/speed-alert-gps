@@ -1,4 +1,4 @@
-package com.example.speedalert.ui.speedometer
+package com.example.speedalert.ui.marka
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Route
@@ -34,28 +36,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import com.example.speedalert.ui.speedometer.AppTab
+import com.example.speedalert.ui.theme.MarkaColors
 import com.example.speedalert.ui.theme.OverpassFontFamily
-import com.example.speedalert.ui.theme.RambuColors
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
- * Circular speed limit traffic sign ("Rambu Batas Kecepatan") used across all screens
- * in the Claude - Rambu design.
+ * Circular speed limit traffic sign ("rambu batas kecepatan") used across all screens
+ * in the Marka design.
  */
 @Composable
-fun RambuLimitSign(
+fun SpeedLimitSign(
     limitValue: Int,
     outerSize: Dp,
     modifier: Modifier = Modifier,
@@ -64,7 +72,8 @@ fun RambuLimitSign(
     val ringDiameter = outerSize / 1.12f
     val textStr = limitValue.toString()
     val fontFactor = if (textStr.length >= 3) 0.30f else 0.42f
-    val fontSizeSp = (ringDiameter.value * fontFactor).sp
+    // The number follows the size of the sign, not the system font size
+    val fontSizeSp = with(LocalDensity.current) { (ringDiameter * fontFactor).toSp() }
     val opticalTopOffset = (ringDiameter.value * 0.03f).dp
 
     Box(
@@ -83,13 +92,13 @@ fun RambuLimitSign(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val outerR = size.minDimension / 2f
             drawCircle(
-                color = RambuColors.White,
+                color = MarkaColors.White,
                 radius = outerR,
             )
             val ringR = outerR / 1.12f
             val strokePx = (ringR * 2f) * 0.13f
             drawCircle(
-                color = RambuColors.RedFill,
+                color = MarkaColors.RedFill,
                 radius = ringR - strokePx / 2f,
                 style = Stroke(width = strokePx),
             )
@@ -102,56 +111,58 @@ fun RambuLimitSign(
                 fontWeight = FontWeight.Black,
                 fontSize = fontSizeSp,
                 fontFeatureSettings = "tnum",
-                color = RambuColors.Ink,
+                color = MarkaColors.Ink,
                 textAlign = TextAlign.Center,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(top = opticalTopOffset),
         )
     }
 }
 
 /**
- * Reusable 3-item bottom tab bar ("Kecepatan", "Alarm", "Perjalanan") from Claude - Rambu.
+ * Reusable 3-item bottom tab bar ("Kecepatan", "Alarm", "Perjalanan") from Marka.
  */
 @Composable
-fun RambuTabBar(
-    selectedTab: RambuTab,
-    onSelectTab: (RambuTab) -> Unit,
+fun MarkaTabBar(
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(RambuColors.White)
+            .background(MarkaColors.White)
             .navigationBarsPadding(),
     ) {
-        HorizontalDivider(thickness = 1.dp, color = RambuColors.Line)
+        HorizontalDivider(thickness = 1.dp, color = MarkaColors.Line)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RambuTabItem(
+            MarkaTabItem(
                 label = "Kecepatan",
                 icon = Icons.Rounded.Speed,
-                selected = selectedTab == RambuTab.KECEPATAN,
-                onClick = { onSelectTab(RambuTab.KECEPATAN) },
+                selected = selectedTab == AppTab.KECEPATAN,
+                onClick = { onSelectTab(AppTab.KECEPATAN) },
                 modifier = Modifier.weight(1f),
             )
-            RambuTabItem(
+            MarkaTabItem(
                 label = "Alarm",
                 icon = Icons.Rounded.NotificationsActive,
-                selected = selectedTab == RambuTab.ALARM,
-                onClick = { onSelectTab(RambuTab.ALARM) },
+                selected = selectedTab == AppTab.ALARM,
+                onClick = { onSelectTab(AppTab.ALARM) },
                 modifier = Modifier.weight(1f),
             )
-            RambuTabItem(
+            MarkaTabItem(
                 label = "Perjalanan",
                 icon = Icons.Rounded.Route,
-                selected = selectedTab == RambuTab.PERJALANAN,
-                onClick = { onSelectTab(RambuTab.PERJALANAN) },
+                selected = selectedTab == AppTab.PERJALANAN,
+                onClick = { onSelectTab(AppTab.PERJALANAN) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -159,7 +170,7 @@ fun RambuTabBar(
 }
 
 @Composable
-private fun RambuTabItem(
+private fun MarkaTabItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -168,17 +179,17 @@ private fun RambuTabItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pillColor by animateColorAsState(
-        targetValue = if (selected) RambuColors.Green else RambuColors.White.copy(alpha = 0f),
+        targetValue = if (selected) MarkaColors.Green else MarkaColors.White.copy(alpha = 0f),
         animationSpec = tween(150),
         label = "tabPillColor",
     )
     val iconTint by animateColorAsState(
-        targetValue = if (selected) RambuColors.White else RambuColors.Muted,
+        targetValue = if (selected) MarkaColors.White else MarkaColors.Muted,
         animationSpec = tween(150),
         label = "tabIconTint",
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) RambuColors.Green else RambuColors.Muted,
+        targetValue = if (selected) MarkaColors.Green else MarkaColors.Muted,
         animationSpec = tween(150),
         label = "tabLabelColor",
     )
@@ -216,28 +227,29 @@ private fun RambuTabItem(
             fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
             fontSize = 13.sp,
             color = labelColor,
+            maxLines = 1,
         )
     }
 }
 
 /**
- * Pill switch matching Screen 6 "Vibration Switch" (52x32dp, RambuGreen active track).
+ * Pill switch matching Screen 6 "Vibration Switch" (52x32dp, MarkaGreen active track).
  */
 @Composable
-fun RambuSwitch(
+fun MarkaSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) RambuColors.Green else RambuColors.Line,
+        targetValue = if (checked) MarkaColors.Green else MarkaColors.Line,
         animationSpec = tween(140),
-        label = "rambuSwitchTrack",
+        label = "markaSwitchTrack",
     )
     val knobOffset by animateDpAsState(
         targetValue = if (checked) 20.dp else 0.dp,
         animationSpec = tween(140),
-        label = "rambuSwitchKnob",
+        label = "markaSwitchKnob",
     )
 
     Box(
@@ -255,35 +267,99 @@ fun RambuSwitch(
                 .offset(x = knobOffset)
                 .size(24.dp)
                 .clip(CircleShape)
-                .background(RambuColors.White),
+                .background(MarkaColors.White),
         )
     }
 }
 
-private val INDONESIAN_LOCALE: Locale = Locale.forLanguageTag("id-ID")
-
-fun formatRambuDistance(distance: Double, unitLabel: String): String {
-    return String.format(INDONESIAN_LOCALE, "%.1f %s", distance, unitLabel)
+/**
+ * Large speed digits. The size comes from the measured text, so one, two, and three digits
+ * always fit in [maxWidth] and [maxHeight].
+ */
+@Composable
+fun SpeedDigits(
+    text: String,
+    color: Color,
+    maxWidth: Dp,
+    maxHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = TextStyle(
+        fontFamily = OverpassFontFamily,
+        fontWeight = FontWeight.Black,
+        letterSpacing = (-0.03).em,
+        fontFeatureSettings = "tnum",
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val widthEm = remember(text, density) {
+        with(density) {
+            val probe = 100.dp
+            measurer.measure(text, style.copy(fontSize = probe.toSp()), softWrap = false).size.width / probe.toPx()
+        }
+    }
+    val digitSize = min(maxWidth / (widthEm + 0.02f), maxHeight).coerceIn(36.dp, 224.dp)
+    val digitSp = with(density) { digitSize.toSp() }
+    Text(
+        text = text,
+        style = style.copy(fontSize = digitSp, lineHeight = digitSp, color = color),
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier,
+    )
 }
 
-fun formatRambuDurationLong(totalSeconds: Int): String {
-    if (totalSeconds <= 0) return "0 detik"
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return when {
-        minutes > 0 && seconds > 0 -> "$minutes menit $seconds detik"
-        minutes > 0 -> "$minutes menit"
-        else -> "$seconds detik"
+/** One value with its label below, for the trip panels. The value shrinks when the column is narrow. */
+@Composable
+fun TripMetricItem(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = MarkaColors.Ink,
+    labelColor: Color = MarkaColors.Muted,
+    compact: Boolean = false,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        OneLineText(
+            text = value,
+            maxFontSize = if (compact) 18.sp else 22.sp,
+            style = TextStyle(
+                fontFamily = OverpassFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontFeatureSettings = "tnum",
+                color = valueColor,
+            ),
+        )
+        Text(
+            text = label,
+            fontFamily = OverpassFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = if (compact) 13.sp else 14.sp,
+            color = labelColor,
+            maxLines = 1,
+        )
     }
 }
 
-fun formatRambuClock(timestampMs: Long): String {
-    val sdf = SimpleDateFormat("HH.mm", INDONESIAN_LOCALE)
-    return sdf.format(Date(timestampMs))
-}
-
-fun formatRambuDateHeading(timestampMs: Long): String {
-    val sdf = SimpleDateFormat("EEEE, d MMMM", INDONESIAN_LOCALE)
-    val raw = sdf.format(Date(timestampMs))
-    return raw.replaceFirstChar { if (it.isLowerCase()) it.titlecase(INDONESIAN_LOCALE) else it.toString() }
+/** Text on one line that gets smaller, down to 12 sp, before it is cut. */
+@Composable
+fun OneLineText(
+    text: String,
+    maxFontSize: TextUnit,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(
+        text = text,
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = maxFontSize, stepSize = 0.5.sp),
+        modifier = modifier,
+    )
 }

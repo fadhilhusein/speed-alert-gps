@@ -8,7 +8,7 @@ import com.example.speedalert.domain.SpeedUnit
 import com.example.speedalert.domain.UiDesignStyle
 
 data class SpeedSettings(
-    val uiDesignStyle: UiDesignStyle = UiDesignStyle.CLAUDE_RAMBU,
+    val uiDesignStyle: UiDesignStyle = UiDesignStyle.MARKA,
     val speedLimitKmh: Int = SharedPrefsSpeedRepository.DEFAULT_SPEED_LIMIT_KMH,
     val isLimitEnabled: Boolean = true,
     val earlyWarningKmh: Int = SharedPrefsSpeedRepository.DEFAULT_EARLY_WARNING_KMH,
@@ -47,8 +47,7 @@ class SharedPrefsSpeedRepository(context: Context) : SpeedPreferencesRepository 
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override fun loadSettings(): SpeedSettings {
-        val styleName = prefs.getString(KEY_UI_DESIGN_STYLE, UiDesignStyle.CLAUDE_RAMBU.name)
-        val style = UiDesignStyle.entries.firstOrNull { it.name == styleName } ?: UiDesignStyle.CLAUDE_RAMBU
+        val style = UiDesignStyle.fromStoredName(prefs.getString(KEY_UI_DESIGN_STYLE, null))
 
         val unitName = prefs.getString(KEY_SPEED_UNIT, SpeedUnit.KMH.name)
         val unit = SpeedUnit.entries.firstOrNull { it.name == unitName } ?: SpeedUnit.KMH

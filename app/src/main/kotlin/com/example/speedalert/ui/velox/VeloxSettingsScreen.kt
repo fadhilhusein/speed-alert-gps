@@ -52,9 +52,9 @@ import com.example.speedalert.domain.AlarmPattern
 import com.example.speedalert.domain.SpeedCalculator
 import com.example.speedalert.domain.SpeedUnit
 import com.example.speedalert.domain.UiDesignStyle
-import com.example.speedalert.ui.speedometer.RambuTab
+import com.example.speedalert.ui.speedometer.AppTab
 import com.example.speedalert.ui.speedometer.SpeedometerUiState
-import com.example.speedalert.ui.speedometer.formatRambuClock
+import com.example.speedalert.ui.speedometer.formatClock
 import com.example.speedalert.ui.theme.ChakraPetchFontFamily
 import com.example.speedalert.ui.theme.DmSansFontFamily
 import com.example.speedalert.ui.theme.IbmPlexMonoFontFamily
@@ -77,7 +77,7 @@ private val SLIDER_SCALE_MARKS = listOf(20, 50, 80, 110, 140, 160)
 @Composable
 fun VeloxSettingsPortraitScreen(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onLimitEnabledChange: (Boolean) -> Unit,
     onSpeedLimitChange: (Int) -> Unit,
     onSpeedLimitAdjust: (Int) -> Unit,
@@ -178,13 +178,13 @@ fun VeloxSettingsPortraitScreen(
                 onTestAlarmClick = onTestAlarmClick,
                 onApplyClick = {
                     onLimitEnabledChange(true)
-                    onSelectTab(RambuTab.KECEPATAN)
+                    onSelectTab(AppTab.KECEPATAN)
                 },
             )
         }
 
         VeloxBottomTabBar(
-            selectedTab = RambuTab.ALARM,
+            selectedTab = AppTab.ALARM,
             isAlarmState = false,
             onSelectTab = onSelectTab,
         )
@@ -198,7 +198,7 @@ fun VeloxSettingsPortraitScreen(
 fun VeloxSettingsLandscapeScreen(
     uiState: SpeedometerUiState,
     nowMs: Long,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleLandscapeMenu: () -> Unit = {},
     onLimitEnabledChange: (Boolean) -> Unit,
     onSpeedLimitChange: (Int) -> Unit,
@@ -224,7 +224,7 @@ fun VeloxSettingsLandscapeScreen(
     ) {
         VeloxLandscapeNavRail(
             uiState = uiState,
-            selectedTab = RambuTab.ALARM,
+            selectedTab = AppTab.ALARM,
             isAlarmState = false,
             onSelectTab = onSelectTab,
             onToggleCollapse = onToggleLandscapeMenu,
@@ -263,7 +263,7 @@ fun VeloxSettingsLandscapeScreen(
                 }
 
                 Text(
-                    text = formatRambuClock(nowMs).replace('.', ':'),
+                    text = formatClock(nowMs).replace('.', ':'),
                     fontFamily = IbmPlexMonoFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp,
@@ -328,7 +328,7 @@ fun VeloxSettingsLandscapeScreen(
                         onTestAlarmClick = onTestAlarmClick,
                         onApplyClick = {
                             onLimitEnabledChange(true)
-                            onSelectTab(RambuTab.KECEPATAN)
+                            onSelectTab(AppTab.KECEPATAN)
                         },
                     )
                 }
@@ -791,7 +791,7 @@ private fun AlertOutputModesCard(
 
             HorizontalDivider(thickness = 1.dp, color = VeloxColors.BorderSubtle)
 
-            // Quick switch between Page 1 (Velox Dark) and Page 2 (Claude - Rambu)
+            // Quick switch between Page 1 (Velox Dark) and Page 2 (Marka)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -821,7 +821,7 @@ private fun AlertOutputModesCard(
                             color = VeloxColors.TextPrimary,
                         )
                         Text(
-                            text = "Ketuk untuk pindah ke Rambu Jalan (Claude)",
+                            text = "Ketuk untuk pindah ke Marka",
                             fontFamily = DmSansFontFamily,
                             fontWeight = FontWeight.Normal,
                             fontSize = 10.sp,
@@ -835,7 +835,7 @@ private fun AlertOutputModesCard(
                     border = BorderStroke(1.dp, VeloxColors.AccentAmberBorder),
                 ) {
                     Text(
-                        text = if (uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK) "VELOX" else "RAMBU",
+                        text = if (uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK) "VELOX" else "MARKA",
                         fontFamily = IbmPlexMonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,

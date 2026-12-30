@@ -1,4 +1,4 @@
-package com.example.speedalert.ui.speedometer
+package com.example.speedalert.ui.marka
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -70,16 +70,20 @@ import com.example.speedalert.ui.map.LiveGpsMapCanvas
 import com.example.speedalert.ui.map.LiveMapPalette
 import com.example.speedalert.ui.map.OSM_ATTRIBUTION
 import com.example.speedalert.ui.map.rememberLiveMapController
+import com.example.speedalert.ui.speedometer.AppTab
+import com.example.speedalert.ui.speedometer.LandscapeRightMode
+import com.example.speedalert.ui.speedometer.SpeedometerUiState
+import com.example.speedalert.ui.speedometer.formatDistance
+import com.example.speedalert.ui.theme.MarkaColors
 import com.example.speedalert.ui.theme.OverpassFontFamily
-import com.example.speedalert.ui.theme.RambuColors
 
 /** Narrower landscape windows (Android split-screen) have no room for the rail or the map. */
-val RAMBU_WIDE_LANDSCAPE_MIN_WIDTH: Dp = 540.dp
+val WIDE_LANDSCAPE_MIN_WIDTH: Dp = 540.dp
 
-private val RambuMapPalette = LiveMapPalette(
-    safe = RambuColors.GreenFill.toArgb(),
-    danger = RambuColors.RedFill.toArgb(),
-    // Invert the tiles and tint them toward RambuColors.Ink for night driving
+private val MarkaMapPalette = LiveMapPalette(
+    safe = MarkaColors.GreenFill.toArgb(),
+    danger = MarkaColors.RedFill.toArgb(),
+    // Invert the tiles and tint them toward MarkaColors.Ink for night driving
     darkTileMatrix = floatArrayOf(
         -0.78f, 0f, 0f, 0f, 212f,
         0f, -0.78f, 0f, 0f, 224f,
@@ -89,15 +93,15 @@ private val RambuMapPalette = LiveMapPalette(
 )
 
 /**
- * Landscape frame of Claude - Rambu: a colored strip below the status bar, the navigation
+ * Landscape frame of Marka: a colored strip below the status bar, the navigation
  * rail on the left, and the screen content on the right.
  */
 @Composable
-fun RambuLandscapeScaffold(
-    selectedTab: RambuTab,
+fun MarkaLandscapeScaffold(
+    selectedTab: AppTab,
     isRailCollapsed: Boolean,
     topStripColor: Color,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleRail: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -117,7 +121,7 @@ fun RambuLandscapeScaffold(
                 .weight(1f)
                 .consumeWindowInsets(WindowInsets.statusBars),
         ) {
-            RambuNavRail(
+            MarkaNavRail(
                 selectedTab = selectedTab,
                 isCollapsed = isRailCollapsed,
                 onSelectTab = onSelectTab,
@@ -136,21 +140,21 @@ fun RambuLandscapeScaffold(
 }
 
 @Composable
-private fun RambuNavRail(
-    selectedTab: RambuTab,
+private fun MarkaNavRail(
+    selectedTab: AppTab,
     isCollapsed: Boolean,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleCollapsed: () -> Unit,
 ) {
     val railWidth by animateDpAsState(
         targetValue = if (isCollapsed) 64.dp else 96.dp,
         animationSpec = tween(180),
-        label = "rambuRailWidth",
+        label = "markaRailWidth",
     )
     Row(
         modifier = Modifier
             .fillMaxHeight()
-            .background(RambuColors.White)
+            .background(MarkaColors.White)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom)
             ),
@@ -176,7 +180,7 @@ private fun RambuNavRail(
                         Icons.AutoMirrored.Rounded.KeyboardArrowLeft
                     },
                     contentDescription = if (isCollapsed) "Lebarkan menu" else "Ciutkan menu",
-                    tint = RambuColors.Muted,
+                    tint = MarkaColors.Muted,
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -188,23 +192,23 @@ private fun RambuNavRail(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
-                RambuRailItem("Kecepatan", Icons.Rounded.Speed, selectedTab == RambuTab.KECEPATAN, !isCollapsed) {
-                    onSelectTab(RambuTab.KECEPATAN)
+                MarkaRailItem("Kecepatan", Icons.Rounded.Speed, selectedTab == AppTab.KECEPATAN, !isCollapsed) {
+                    onSelectTab(AppTab.KECEPATAN)
                 }
-                RambuRailItem("Alarm", Icons.Rounded.NotificationsActive, selectedTab == RambuTab.ALARM, !isCollapsed) {
-                    onSelectTab(RambuTab.ALARM)
+                MarkaRailItem("Alarm", Icons.Rounded.NotificationsActive, selectedTab == AppTab.ALARM, !isCollapsed) {
+                    onSelectTab(AppTab.ALARM)
                 }
-                RambuRailItem("Perjalanan", Icons.Rounded.Route, selectedTab == RambuTab.PERJALANAN, !isCollapsed) {
-                    onSelectTab(RambuTab.PERJALANAN)
+                MarkaRailItem("Perjalanan", Icons.Rounded.Route, selectedTab == AppTab.PERJALANAN, !isCollapsed) {
+                    onSelectTab(AppTab.PERJALANAN)
                 }
             }
         }
-        VerticalDivider(thickness = 1.dp, color = RambuColors.Line)
+        VerticalDivider(thickness = 1.dp, color = MarkaColors.Line)
     }
 }
 
 @Composable
-private fun RambuRailItem(
+private fun MarkaRailItem(
     label: String,
     icon: ImageVector,
     isSelected: Boolean,
@@ -225,13 +229,13 @@ private fun RambuRailItem(
                 .width(56.dp)
                 .height(32.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isSelected) RambuColors.Green else Color.Transparent),
+                .background(if (isSelected) MarkaColors.Green else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = if (showLabel) null else label,
-                tint = if (isSelected) RambuColors.White else RambuColors.Muted,
+                tint = if (isSelected) MarkaColors.White else MarkaColors.Muted,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -242,7 +246,7 @@ private fun RambuRailItem(
                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                 fontSize = 13.sp,
                 maxLines = 1,
-                color = if (isSelected) RambuColors.Green else RambuColors.Muted,
+                color = if (isSelected) MarkaColors.Green else MarkaColors.Muted,
             )
         }
     }
@@ -250,7 +254,7 @@ private fun RambuRailItem(
 
 /** Switch between the live map, the empty Google Maps slot, and the full text layout. */
 @Composable
-fun RambuLandscapeModeSwitcher(
+fun MarkaLandscapeModeSwitcher(
     selectedMode: LandscapeRightMode,
     onSelectMode: (LandscapeRightMode) -> Unit,
     modifier: Modifier = Modifier,
@@ -262,8 +266,8 @@ fun RambuLandscapeModeSwitcher(
     )
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = RambuColors.White,
-        border = BorderStroke(2.dp, RambuColors.Line),
+        color = MarkaColors.White,
+        border = BorderStroke(2.dp, MarkaColors.Line),
         modifier = modifier.height(48.dp),
     ) {
         Row(
@@ -276,7 +280,7 @@ fun RambuLandscapeModeSwitcher(
                     modifier = Modifier
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (active) RambuColors.Green else Color.Transparent)
+                        .background(if (active) MarkaColors.Green else Color.Transparent)
                         .semantics { selected = active }
                         .clickable(role = Role.Tab) { onSelectMode(mode) }
                         .padding(horizontal = 12.dp),
@@ -288,7 +292,7 @@ fun RambuLandscapeModeSwitcher(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 14.sp,
                         maxLines = 1,
-                        color = if (active) RambuColors.White else RambuColors.Muted,
+                        color = if (active) MarkaColors.White else MarkaColors.Muted,
                     )
                 }
             }
@@ -297,11 +301,11 @@ fun RambuLandscapeModeSwitcher(
 }
 
 /**
- * Live map in the Claude - Rambu style: edge-to-edge road map, large white controls, and the
+ * Live map in the Marka style: edge-to-edge road map, large white controls, and the
  * white trip panel from the portrait screens along the bottom edge.
  */
 @Composable
-fun RambuLiveMapPane(
+fun MarkaLiveMapPane(
     uiState: SpeedometerUiState,
     alarmFrameColor: Color,
     onSelectMode: (LandscapeRightMode) -> Unit,
@@ -313,7 +317,7 @@ fun RambuLiveMapPane(
     val hasPosition = uiState.lastLatitude != null && uiState.lastLongitude != null
     val isDark = uiState.isMapDarkTheme
 
-    Column(modifier = modifier.background(RambuColors.Surface)) {
+    Column(modifier = modifier.background(MarkaColors.Surface)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -322,7 +326,7 @@ fun RambuLiveMapPane(
             LiveGpsMapCanvas(
                 uiState = uiState,
                 controller = mapController,
-                palette = RambuMapPalette,
+                palette = MarkaMapPalette,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -341,13 +345,13 @@ fun RambuLiveMapPane(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
                     .padding(12.dp),
             ) {
-                RambuLandscapeModeSwitcher(
+                MarkaLandscapeModeSwitcher(
                     selectedMode = uiState.landscapeRightMode,
                     onSelectMode = onSelectMode,
                     modifier = Modifier.align(Alignment.TopStart),
                 )
 
-                RambuMapButton(
+                MarkaMapButton(
                     icon = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                     contentDescription = if (isDark) "Pakai peta siang" else "Pakai peta malam",
                     isDark = isDark,
@@ -359,19 +363,19 @@ fun RambuLiveMapPane(
                     modifier = Modifier.align(Alignment.BottomEnd),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    RambuMapButton(
+                    MarkaMapButton(
                         icon = Icons.Rounded.Add,
                         contentDescription = "Perbesar peta",
                         isDark = isDark,
                         onClick = mapController::zoomIn,
                     )
-                    RambuMapButton(
+                    MarkaMapButton(
                         icon = Icons.Rounded.Remove,
                         contentDescription = "Perkecil peta",
                         isDark = isDark,
                         onClick = mapController::zoomOut,
                     )
-                    RambuMapButton(
+                    MarkaMapButton(
                         icon = Icons.Rounded.MyLocation,
                         contentDescription = "Ikuti posisi kendaraan",
                         isDark = isDark,
@@ -385,34 +389,34 @@ fun RambuLiveMapPane(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (!hasPosition) {
-                        RambuMapLabel(text = "Menunggu posisi GPS", fontSizeSp = 15)
+                        MarkaMapLabel(text = "Menunggu posisi GPS", fontSizeSp = 15)
                     }
-                    RambuMapLabel(text = OSM_ATTRIBUTION, fontSizeSp = 11)
+                    MarkaMapLabel(text = OSM_ATTRIBUTION, fontSizeSp = 11)
                 }
             }
         }
 
-        RambuMapTripBar(uiState = uiState, onLaunchGoogleMaps = onLaunchGoogleMaps)
+        MarkaMapTripBar(uiState = uiState, onLaunchGoogleMaps = onLaunchGoogleMaps)
     }
 }
 
 @Composable
-private fun RambuMapLabel(text: String, fontSizeSp: Int) {
+private fun MarkaMapLabel(text: String, fontSizeSp: Int) {
     Text(
         text = text,
         fontFamily = OverpassFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = fontSizeSp.sp,
-        color = RambuColors.Ink,
+        color = MarkaColors.Ink,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(RambuColors.White.copy(alpha = 0.9f))
+            .background(MarkaColors.White.copy(alpha = 0.9f))
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
 
 @Composable
-private fun RambuMapButton(
+private fun MarkaMapButton(
     icon: ImageVector,
     contentDescription: String,
     isDark: Boolean,
@@ -421,14 +425,14 @@ private fun RambuMapButton(
     isActive: Boolean = false,
 ) {
     val container = when {
-        isActive -> RambuColors.Green
-        isDark -> RambuColors.Ink
-        else -> RambuColors.White
+        isActive -> MarkaColors.Green
+        isDark -> MarkaColors.Ink
+        else -> MarkaColors.White
     }
     val outline = when {
-        isActive -> RambuColors.Green
-        isDark -> RambuColors.Muted
-        else -> RambuColors.Line
+        isActive -> MarkaColors.Green
+        isDark -> MarkaColors.Muted
+        else -> MarkaColors.Line
     }
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -443,7 +447,7 @@ private fun RambuMapButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (isActive || isDark) RambuColors.White else RambuColors.Ink,
+                tint = if (isActive || isDark) MarkaColors.White else MarkaColors.Ink,
                 modifier = Modifier.size(26.dp),
             )
         }
@@ -451,14 +455,14 @@ private fun RambuMapButton(
 }
 
 @Composable
-private fun RambuMapTripBar(
+private fun MarkaMapTripBar(
     uiState: SpeedometerUiState,
     onLaunchGoogleMaps: () -> Unit,
 ) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .background(RambuColors.White)
+            .background(MarkaColors.White)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
             ),
@@ -474,30 +478,24 @@ private fun RambuMapTripBar(
         ) {
             val unit = uiState.speedUnit
             TripMetricItem(
-                value = formatRambuDistance(uiState.displayTripDistance, unit.distanceLabel),
+                value = formatDistance(uiState.displayTripDistance, unit.distanceLabel),
                 label = "Jarak",
-                valueColor = RambuColors.Ink,
-                labelColor = RambuColors.Muted,
                 compact = true,
                 modifier = Modifier.weight(1f),
             )
             TripMetricItem(
                 value = "${uiState.displayAverageSpeed} ${unit.label}",
                 label = "Rata-rata",
-                valueColor = RambuColors.Ink,
-                labelColor = RambuColors.Muted,
                 compact = true,
                 modifier = Modifier.weight(1f),
             )
             TripMetricItem(
                 value = "${uiState.displayMaxSpeed} ${unit.label}",
                 label = "Tertinggi",
-                valueColor = RambuColors.Ink,
-                labelColor = RambuColors.Muted,
                 compact = true,
                 modifier = Modifier.weight(1f),
             )
-            RambuActionButton(
+            MarkaActionButton(
                 label = if (showButtonLabel) "Google Maps" else null,
                 contentDescription = "Buka Google Maps",
                 icon = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -509,7 +507,7 @@ private fun RambuMapTripBar(
 }
 
 @Composable
-private fun RambuActionButton(
+private fun MarkaActionButton(
     label: String?,
     contentDescription: String?,
     icon: ImageVector,
@@ -517,11 +515,11 @@ private fun RambuActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val contentColor = if (isPrimary) RambuColors.White else RambuColors.Ink
+    val contentColor = if (isPrimary) MarkaColors.White else MarkaColors.Ink
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (isPrimary) RambuColors.Green else RambuColors.White,
-        border = BorderStroke(2.dp, if (isPrimary) RambuColors.Green else RambuColors.Line),
+        color = if (isPrimary) MarkaColors.Green else MarkaColors.White,
+        border = BorderStroke(2.dp, if (isPrimary) MarkaColors.Green else MarkaColors.Line),
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(16.dp))
@@ -555,7 +553,7 @@ private fun RambuActionButton(
 
 /** Empty area where the driver can place a floating or split-screen Google Maps window. */
 @Composable
-fun RambuGoogleMapsSlotPane(
+fun MarkaGoogleMapsSlotPane(
     uiState: SpeedometerUiState,
     alarmFrameColor: Color,
     onSelectMode: (LandscapeRightMode) -> Unit,
@@ -564,7 +562,7 @@ fun RambuGoogleMapsSlotPane(
 ) {
     Column(
         modifier = modifier
-            .background(RambuColors.Surface)
+            .background(MarkaColors.Surface)
             .then(
                 if (uiState.isOverspeeding) Modifier.border(8.dp, alarmFrameColor) else Modifier
             )
@@ -573,7 +571,7 @@ fun RambuGoogleMapsSlotPane(
             )
             .padding(12.dp),
     ) {
-        RambuLandscapeModeSwitcher(
+        MarkaLandscapeModeSwitcher(
             selectedMode = uiState.landscapeRightMode,
             onSelectMode = onSelectMode,
         )
@@ -591,7 +589,7 @@ fun RambuGoogleMapsSlotPane(
                 fontWeight = FontWeight.Black,
                 fontSize = 26.sp,
                 lineHeight = 30.sp,
-                color = RambuColors.Ink,
+                color = MarkaColors.Ink,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -601,7 +599,7 @@ fun RambuGoogleMapsSlotPane(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
                 lineHeight = 22.sp,
-                color = RambuColors.Muted,
+                color = MarkaColors.Muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 360.dp),
             )
@@ -610,7 +608,7 @@ fun RambuGoogleMapsSlotPane(
                 modifier = Modifier.width(250.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                RambuActionButton(
+                MarkaActionButton(
                     label = "Buka Google Maps",
                     contentDescription = null,
                     icon = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -618,7 +616,7 @@ fun RambuGoogleMapsSlotPane(
                     onClick = onLaunchGoogleMaps,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                RambuActionButton(
+                MarkaActionButton(
                     label = "Pakai peta di aplikasi",
                     contentDescription = null,
                     icon = Icons.Rounded.Map,

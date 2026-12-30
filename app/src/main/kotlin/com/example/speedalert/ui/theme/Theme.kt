@@ -4,22 +4,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-private val RambuColorScheme = lightColorScheme(
-    primary = RambuColors.Green,
-    onPrimary = RambuColors.White,
-    primaryContainer = RambuColors.GreenFill,
-    onPrimaryContainer = RambuColors.White,
-    secondary = RambuColors.YellowFill,
-    onSecondary = RambuColors.Ink,
-    error = RambuColors.RedFill,
-    onError = RambuColors.White,
-    background = RambuColors.Surface,
-    onBackground = RambuColors.Ink,
-    surface = RambuColors.White,
-    onSurface = RambuColors.Ink,
-    surfaceVariant = RambuColors.Surface,
-    onSurfaceVariant = RambuColors.Muted,
-    outline = RambuColors.Line,
+private val MarkaColorScheme = lightColorScheme(
+    primary = MarkaColors.Green,
+    onPrimary = MarkaColors.White,
+    primaryContainer = MarkaColors.GreenFill,
+    onPrimaryContainer = MarkaColors.White,
+    secondary = MarkaColors.YellowFill,
+    onSecondary = MarkaColors.Ink,
+    error = MarkaColors.RedFill,
+    onError = MarkaColors.White,
+    background = MarkaColors.Surface,
+    onBackground = MarkaColors.Ink,
+    surface = MarkaColors.White,
+    onSurface = MarkaColors.Ink,
+    surfaceVariant = MarkaColors.Surface,
+    onSurfaceVariant = MarkaColors.Muted,
+    outline = MarkaColors.Line,
 )
 
 @Composable
@@ -29,7 +29,7 @@ fun SpeedAlertGPSTheme(
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = RambuColorScheme,
+        colorScheme = MarkaColorScheme,
         typography = Typography,
         content = content,
     )

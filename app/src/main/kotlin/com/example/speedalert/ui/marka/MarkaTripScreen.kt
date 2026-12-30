@@ -1,4 +1,4 @@
-package com.example.speedalert.ui.speedometer
+package com.example.speedalert.ui.marka
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,18 +56,24 @@ import com.example.speedalert.domain.OverspeedEvent
 import com.example.speedalert.domain.SpeedCalculator
 import com.example.speedalert.domain.SpeedSample
 import com.example.speedalert.domain.SpeedUnit
+import com.example.speedalert.ui.speedometer.AppTab
+import com.example.speedalert.ui.speedometer.SpeedometerUiState
+import com.example.speedalert.ui.speedometer.formatClock
+import com.example.speedalert.ui.speedometer.formatDateHeading
+import com.example.speedalert.ui.speedometer.formatDistance
+import com.example.speedalert.ui.speedometer.formatDurationLong
+import com.example.speedalert.ui.theme.MarkaColors
 import com.example.speedalert.ui.theme.OverpassFontFamily
-import com.example.speedalert.ui.theme.RambuColors
 import kotlin.math.roundToInt
 
 /**
- * Screen 7: "7 Ringkasan Perjalanan" from Claude - Rambu.
+ * Screen 7: "7 Ringkasan Perjalanan" from Marka.
  * [isShortWindow] scrolls the whole page so that the tab bar stays visible in split-screen.
  */
 @Composable
-fun PerjalananScreen(
+fun MarkaTripScreen(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onResetTrip: () -> Unit,
     onExportGpx: () -> Unit,
     isShortWindow: Boolean = false,
@@ -74,7 +81,7 @@ fun PerjalananScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(RambuColors.White),
+            .background(MarkaColors.White),
     ) {
         Column(
             modifier = Modifier
@@ -86,7 +93,7 @@ fun PerjalananScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(RambuColors.Green)
+                    .background(MarkaColors.Green)
                     .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 14.dp),
             ) {
@@ -118,7 +125,7 @@ fun PerjalananScreen(
             TripSummaryStrip(uiState = uiState)
         }
 
-        RambuTabBar(
+        MarkaTabBar(
             selectedTab = uiState.selectedTab,
             onSelectTab = onSelectTab,
         )
@@ -127,17 +134,17 @@ fun PerjalananScreen(
 
 /** Landscape version of Screen 7: chart on the left, over-limit events on the right. */
 @Composable
-fun PerjalananLandscapeScreen(
+fun MarkaTripLandscapeScreen(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleLandscapeMenu: () -> Unit,
     onResetTrip: () -> Unit,
     onExportGpx: () -> Unit,
 ) {
-    RambuLandscapeScaffold(
-        selectedTab = RambuTab.PERJALANAN,
+    MarkaLandscapeScaffold(
+        selectedTab = AppTab.PERJALANAN,
         isRailCollapsed = uiState.isLandscapeMenuCollapsed,
-        topStripColor = RambuColors.Green,
+        topStripColor = MarkaColors.Green,
         onSelectTab = onSelectTab,
         onToggleRail = onToggleLandscapeMenu,
     ) {
@@ -146,7 +153,7 @@ fun PerjalananLandscapeScreen(
                 modifier = Modifier
                     .weight(0.55f)
                     .fillMaxHeight()
-                    .background(RambuColors.Green)
+                    .background(MarkaColors.Green)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                     .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
             ) {
@@ -162,7 +169,7 @@ fun PerjalananLandscapeScreen(
                 modifier = Modifier
                     .weight(0.45f)
                     .fillMaxHeight()
-                    .background(RambuColors.Surface)
+                    .background(MarkaColors.Surface)
                     .windowInsetsPadding(
                         WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
                     ),
@@ -171,7 +178,7 @@ fun PerjalananLandscapeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .background(RambuColors.White)
+                        .background(MarkaColors.White)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     TripEvents(uiState = uiState, compact = true)
@@ -195,13 +202,17 @@ private fun TripHeadline(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = formatRambuDateHeading(uiState.tripStartTimestampMs),
-            fontFamily = OverpassFontFamily,
-            fontWeight = FontWeight.Black,
-            fontSize = if (compact) 24.sp else 28.sp,
-            color = RambuColors.White,
-            modifier = Modifier.weight(1f),
+        OneLineText(
+            text = formatDateHeading(uiState.tripStartTimestampMs),
+            maxFontSize = if (compact) 24.sp else 28.sp,
+            style = TextStyle(
+                fontFamily = OverpassFontFamily,
+                fontWeight = FontWeight.Black,
+                color = MarkaColors.White,
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
         )
         TripHeaderButton(Icons.Rounded.IosShare, "Ekspor GPX", onExportGpx)
         Spacer(modifier = Modifier.width(8.dp))
@@ -210,15 +221,15 @@ private fun TripHeadline(
 
     Spacer(modifier = Modifier.height(2.dp))
 
-    val startClock = formatRambuClock(uiState.tripStartTimestampMs)
-    val endClock = formatRambuClock(uiState.lastSampleTimestampMs)
-    val distStr = formatRambuDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel)
+    val startClock = formatClock(uiState.tripStartTimestampMs)
+    val endClock = formatClock(uiState.lastSampleTimestampMs)
+    val distStr = formatDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel)
     Text(
         text = "$startClock sampai $endClock, $distStr",
         fontFamily = OverpassFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        color = RambuColors.White,
+        color = MarkaColors.White,
     )
 
     Spacer(modifier = Modifier.height(if (compact) 8.dp else 14.dp))
@@ -230,22 +241,22 @@ private fun TripHeadline(
         fontSize = if (compact) 30.sp else 38.sp,
         lineHeight = if (compact) 34.sp else 42.sp,
         letterSpacing = (-0.5).sp,
-        color = RambuColors.White,
+        color = MarkaColors.White,
     )
 
     Spacer(modifier = Modifier.height(4.dp))
 
     Text(
-        text = "Total ${formatRambuDurationLong(uiState.totalOverspeedSeconds)} di atas ${uiState.displaySpeedLimit} ${uiState.speedUnit.label}",
+        text = "Total ${formatDurationLong(uiState.totalOverspeedSeconds)} di atas ${uiState.displaySpeedLimit} ${uiState.speedUnit.label}",
         fontFamily = OverpassFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        color = RambuColors.White,
+        color = MarkaColors.White,
     )
 
     Spacer(modifier = Modifier.height(if (compact) 10.dp else 16.dp))
 
-    // Speed Area Chart with yellow overspeed peaks & mini RambuLimitSign
+    // Speed Area Chart with yellow overspeed peaks & mini SpeedLimitSign
     TripSpeedTimelineChart(
         samples = uiState.speedSamples,
         speedLimitKmh = uiState.speedLimitKmh,
@@ -263,14 +274,14 @@ private fun TripHeaderButton(icon: ImageVector, contentDescription: String, onCl
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(RambuColors.GreenFill)
+            .background(MarkaColors.GreenFill)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = RambuColors.White,
+            tint = MarkaColors.White,
             modifier = Modifier.size(24.dp),
         )
     }
@@ -287,7 +298,7 @@ private fun TripEvents(uiState: SpeedometerUiState, compact: Boolean = false) {
         ) {
             Text(
                 text = if (uiState.isOverspeeding) {
-                    "Sedang melewati batas kecepatan — rincian akan tercatat saat kembali di bawah batas."
+                    "Anda sedang melewati batas. Rincian tercatat saat Anda kembali ke bawah batas."
                 } else {
                     "Belum ada pelanggaran batas kecepatan pada perjalanan ini."
                 },
@@ -295,7 +306,7 @@ private fun TripEvents(uiState: SpeedometerUiState, compact: Boolean = false) {
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
                 lineHeight = 22.sp,
-                color = RambuColors.Muted,
+                color = MarkaColors.Muted,
                 textAlign = TextAlign.Center,
             )
         }
@@ -317,7 +328,7 @@ private fun TripSummaryStrip(uiState: SpeedometerUiState, compact: Boolean = fal
         modifier = Modifier
             .fillMaxWidth()
             .height(if (compact) 68.dp else 84.dp)
-            .background(RambuColors.Surface)
+            .background(MarkaColors.Surface)
             .padding(horizontal = if (compact) 12.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
@@ -327,19 +338,19 @@ private fun TripSummaryStrip(uiState: SpeedometerUiState, compact: Boolean = fal
         } else {
             "${uiState.tripDurationMinutes} menit"
         }
-        SummaryFooterStat(
+        TripMetricItem(
             value = durationLabel,
             label = "Durasi",
             compact = compact,
             modifier = Modifier.weight(1f),
         )
-        SummaryFooterStat(
+        TripMetricItem(
             value = "${uiState.displayAverageSpeed} ${uiState.speedUnit.label}",
             label = "Rata-rata",
             compact = compact,
             modifier = Modifier.weight(1f),
         )
-        SummaryFooterStat(
+        TripMetricItem(
             value = "${uiState.displayMaxSpeed} ${uiState.speedUnit.label}",
             label = "Tertinggi",
             compact = compact,
@@ -451,11 +462,11 @@ private fun TripSpeedTimelineChart(
 
                         // Draw green area below limitLine
                         clipRect(left = 0f, top = limitY, right = chartRightPx, bottom = baselineY) {
-                            drawPath(path = areaPath, color = RambuColors.ChartArea)
+                            drawPath(path = areaPath, color = MarkaColors.ChartArea)
                         }
                         // Draw yellow overspeed peak area above limitLine
                         clipRect(left = 0f, top = 0f, right = chartRightPx, bottom = limitY) {
-                            drawPath(path = areaPath, color = RambuColors.YellowFill)
+                            drawPath(path = areaPath, color = MarkaColors.YellowFill)
                         }
                     }
 
@@ -467,7 +478,7 @@ private fun TripSpeedTimelineChart(
                                 fontFamily = OverpassFontFamily,
                                 fontWeight = FontWeight.Black,
                                 fontSize = 15.sp,
-                                color = RambuColors.White,
+                                color = MarkaColors.White,
                                 fontFeatureSettings = "tnum",
                             ),
                         )
@@ -483,26 +494,26 @@ private fun TripSpeedTimelineChart(
 
                 // Horizontal white Limit Line spanning to the mini Limit Sign
                 drawRect(
-                    color = RambuColors.White,
+                    color = MarkaColors.White,
                     topLeft = Offset(0f, limitY - 1.dp.toPx()),
                     size = androidx.compose.ui.geometry.Size(size.width - signPx / 2f, 2.dp.toPx()),
                 )
 
                 // Bottom white Chart Baseline
                 drawRect(
-                    color = RambuColors.White,
+                    color = MarkaColors.White,
                     topLeft = Offset(0f, baselineY - 1.dp.toPx()),
                     size = androidx.compose.ui.geometry.Size(chartRightPx, 2.dp.toPx()),
                 )
             }
 
-            // Mini RambuLimitSign on the right end of Limit Line
+            // Mini SpeedLimitSign on the right end of Limit Line
             val signY = (limitY - signPx / 2f)
                 .coerceIn(0f, (heightPx - signPx).coerceAtLeast(0f))
                 .roundToInt()
             val signX = (widthPx - signPx).roundToInt()
 
-            RambuLimitSign(
+            SpeedLimitSign(
                 limitValue = displaySpeedLimit,
                 outerSize = signDiameter,
                 modifier = Modifier.offset { IntOffset(signX, signY) },
@@ -523,7 +534,7 @@ private fun TripSpeedTimelineChart(
                 fontFamily = OverpassFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
-                color = RambuColors.White,
+                color = MarkaColors.White,
             )
             if (hasGpsGap) {
                 Text(
@@ -531,7 +542,7 @@ private fun TripSpeedTimelineChart(
                     fontFamily = OverpassFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
-                    color = RambuColors.White,
+                    color = MarkaColors.White,
                 )
             }
             Text(
@@ -539,7 +550,7 @@ private fun TripSpeedTimelineChart(
                 fontFamily = OverpassFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
-                color = RambuColors.White,
+                color = MarkaColors.White,
             )
         }
     }
@@ -571,75 +582,47 @@ private fun OverspeedEventRow(
                     fontWeight = FontWeight.Black,
                     fontSize = if (compact) 28.sp else 36.sp,
                     fontFeatureSettings = "tnum",
-                    color = RambuColors.RedFill,
+                    color = MarkaColors.RedFill,
                 ),
-                modifier = Modifier.width(if (compact) 50.dp else 56.dp),
+                maxLines = 1,
+                softWrap = false,
+                // Room for three digits, so that all rows line up
+                modifier = Modifier.widthIn(min = if (compact) 52.dp else 66.dp),
             )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
+                OneLineText(
                     text = "Lewat $excessDisplay ${unit.label}",
-                    fontFamily = OverpassFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp,
-                    color = RambuColors.Ink,
+                    maxFontSize = 18.sp,
+                    style = TextStyle(
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MarkaColors.Ink,
+                    ),
                 )
                 Text(
-                    text = "Selama ${formatRambuDurationLong(event.durationSeconds)}",
+                    text = "Selama ${formatDurationLong(event.durationSeconds)}",
                     fontFamily = OverpassFontFamily,
                     fontWeight = FontWeight.Medium,
                     fontSize = 15.sp,
-                    color = RambuColors.Muted,
+                    color = MarkaColors.Muted,
                 )
             }
 
             Text(
-                text = formatRambuClock(event.startTimestampMs),
+                text = formatClock(event.startTimestampMs),
                 style = TextStyle(
                     fontFamily = OverpassFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
                     fontFeatureSettings = "tnum",
-                    color = RambuColors.Ink,
+                    color = MarkaColors.Ink,
                 ),
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = RambuColors.Line)
-    }
-}
-
-@Composable
-private fun SummaryFooterStat(
-    value: String,
-    label: String,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value,
-            style = TextStyle(
-                fontFamily = OverpassFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = if (compact) 17.sp else 21.sp,
-                fontFeatureSettings = "tnum",
-                color = RambuColors.Ink,
-            ),
-            maxLines = 1,
-        )
-        Text(
-            text = label,
-            fontFamily = OverpassFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            color = RambuColors.Muted,
-            maxLines = 1,
-        )
+        HorizontalDivider(thickness = 1.dp, color = MarkaColors.Line)
     }
 }

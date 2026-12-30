@@ -8,7 +8,13 @@ import kotlin.math.sqrt
 
 enum class UiDesignStyle(val label: String) {
     VELOX_DARK("Velox Dark"),
-    CLAUDE_RAMBU("Rambu Jalan"),
+    MARKA("Marka"),
+    ;
+
+    companion object {
+        /** Reads a saved name. Unknown names, also the old name of Marka, give the default theme. */
+        fun fromStoredName(name: String?): UiDesignStyle = entries.firstOrNull { it.name == name } ?: MARKA
+    }
 }
 
 enum class SpeedUnit(val label: String, val longLabel: String, val distanceLabel: String, val kmhFactor: Float) {

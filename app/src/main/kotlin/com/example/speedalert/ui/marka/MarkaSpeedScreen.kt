@@ -1,4 +1,4 @@
-package com.example.speedalert.ui.speedometer
+package com.example.speedalert.ui.marka
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +54,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -67,76 +67,42 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.ui.alarm.rememberAlarmFlashLevel
+import com.example.speedalert.ui.speedometer.AppTab
+import com.example.speedalert.ui.speedometer.LandscapeRightMode
+import com.example.speedalert.ui.speedometer.SpeedometerUiState
+import com.example.speedalert.ui.speedometer.formatDistance
+import com.example.speedalert.ui.theme.MarkaColors
 import com.example.speedalert.ui.theme.OverpassFontFamily
-import com.example.speedalert.ui.theme.RambuColors
 import kotlin.math.abs
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Portrait Live Speedometer implementing Screens 2, 3, 4, and 5 of Claude - Rambu:
+ * Portrait Live Speedometer implementing Screens 2, 3, 4, and 5 of Marka:
  *  - 2 Berkendara - Aman (Green + rising GreenFill + bottom Trip Panel & TabBar)
  *  - 3 Berkendara - Mendekati Batas (Yellow + rising YellowFill + dark Ink foreground)
  *  - 4 Alarm - Melewati Batas (Flashing Red + rising RedFill + yellow Over Limit Band + Senyapkan alarm button)
  *  - 5 Berkendara - Sinyal GPS Hilang (Slate + "--" speed + paused alarm notice)
  */
 @Composable
-fun KecepatanPortraitScreen(
+fun MarkaSpeedPortraitScreen(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onSnoozeAlarm: () -> Unit,
     onUnsnoozeAlarm: () -> Unit,
     onToggleUnit: () -> Unit,
     onGpsActionClick: () -> Unit,
 ) {
     val isOverspeed = uiState.isOverspeeding
-    val isApproaching = uiState.isApproachingLimit
     val hasSpeed = uiState.hasReadableSpeed
-
-    val maxScale = if (uiState.displaySpeedLimit > 125 || uiState.displaySpeed > 130) 180 else 140
-    val animatedDisplaySpeed by animateFloatAsState(
-        targetValue = if (hasSpeed) uiState.displaySpeed.toFloat().coerceIn(0f, maxScale.toFloat()) else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "portraitSpeedLevel",
-    )
-
-    // Red flash while the alarm is active. It follows the selected alarm pattern.
-    val flashPhase = rememberAlarmFlashLevel(uiState)
-
-    val targetBaseBg = when {
-        !hasSpeed -> RambuColors.Slate
-        isOverspeed -> RambuColors.Red
-        isApproaching -> RambuColors.Yellow
-        else -> RambuColors.Green
-    }
-    val smoothBaseBg by animateColorAsState(
-        targetValue = targetBaseBg,
-        animationSpec = tween(200),
-        label = "baseBgColor",
-    )
-    val canvasBg = if (isOverspeed && !uiState.isAlarmSnoozed) {
-        lerp(RambuColors.Red, RambuColors.RedFlash, flashPhase)
-    } else {
-        smoothBaseBg
-    }
-
-    val levelFillColor = when {
-        !hasSpeed -> Color.Transparent
-        isOverspeed && !uiState.isAlarmSnoozed -> lerp(RambuColors.RedFill, RambuColors.RedFillFlash, flashPhase)
-        isOverspeed -> RambuColors.RedFill
-        isApproaching -> RambuColors.YellowFill
-        else -> RambuColors.GreenFill
-    }
-
-    val fgColor = if (hasSpeed && isApproaching) RambuColors.Ink else RambuColors.White
+    val maxScale = speedScaleMax(uiState)
+    val animatedDisplaySpeed by rememberAnimatedSpeed(uiState, maxScale)
+    val colors = rememberDrivingFieldColors(uiState)
+    val fgColor = colors.foreground
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(canvasBg),
+            .background(colors.background),
     ) {
         // Upper Driving Field + Right-Edge Vertical Ruler
         BoxWithConstraints(
@@ -148,17 +114,22 @@ fun KecepatanPortraitScreen(
                 uiState = uiState,
                 animatedDisplaySpeed = animatedDisplaySpeed,
                 maxScale = maxScale,
-                levelFillColor = levelFillColor,
+                levelFillColor = colors.levelFill,
                 fgColor = fgColor,
                 topInset = 86.dp,
                 bottomInset = if (isOverspeed) 196.dp else 28.dp,
                 signSize = 76.dp,
                 signMinTop = 44.dp,
-                onSignClick = { onSelectTab(RambuTab.ALARM) },
+                onSignClick = { onSelectTab(AppTab.ALARM) },
             )
 
             // Left foreground column: GPS Status + Giant Speed Readout + Status Message
-            val heroFontSp = (maxHeight.value * 0.28f).coerceIn(136f, 212f).sp
+            // The mute button covers the lower part of the field while the alarm is active
+            val textHeight = maxHeight - if (isOverspeed) 160.dp else 0.dp
+            val isShort = textHeight < 420.dp
+            val gap = if (isShort) 6.dp else 28.dp
+            val digitsWidth = maxWidth - 138.dp
+            val digitsHeight = if (isShort && !hasSpeed) 64.dp else (textHeight * 0.28f).coerceIn(72.dp, 212.dp)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -171,21 +142,13 @@ fun KecepatanPortraitScreen(
                     onClick = onGpsActionClick,
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(gap))
 
-                Text(
+                SpeedDigits(
                     text = if (hasSpeed) uiState.displaySpeed.toString() else "--",
-                    style = TextStyle(
-                        fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.Black,
-                        fontSize = heroFontSp,
-                        lineHeight = heroFontSp,
-                        letterSpacing = (-6).sp,
-                        fontFeatureSettings = "tnum",
-                        color = fgColor,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    maxLines = 1,
+                    color = fgColor,
+                    maxWidth = digitsWidth,
+                    maxHeight = digitsHeight,
                 )
 
                 Text(
@@ -199,15 +162,15 @@ fun KecepatanPortraitScreen(
                         .clickable(onClick = onToggleUnit),
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(gap))
 
                 val (statusTitle, statusDetail) = resolveDrivingStatusCopy(uiState)
                 Text(
                     text = statusTitle,
                     fontFamily = OverpassFontFamily,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 30.sp,
-                    lineHeight = 33.sp,
+                    fontSize = if (isShort) 24.sp else 30.sp,
+                    lineHeight = if (isShort) 27.sp else 33.sp,
                     color = fgColor,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -215,8 +178,8 @@ fun KecepatanPortraitScreen(
                     text = statusDetail,
                     fontFamily = OverpassFontFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
+                    fontSize = if (isShort) 16.sp else 18.sp,
+                    lineHeight = if (isShort) 20.sp else 24.sp,
                     color = fgColor,
                 )
             }
@@ -247,7 +210,7 @@ fun KecepatanPortraitScreen(
                         fontFamily = OverpassFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp,
-                        color = RambuColors.White,
+                        color = MarkaColors.White,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -259,7 +222,7 @@ fun KecepatanPortraitScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(RambuColors.White),
+                    .background(MarkaColors.White),
             ) {
                 Row(
                     modifier = Modifier
@@ -270,29 +233,23 @@ fun KecepatanPortraitScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TripMetricItem(
-                        value = formatRambuDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel),
+                        value = formatDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel),
                         label = "Jarak",
-                        valueColor = RambuColors.Ink,
-                        labelColor = RambuColors.Muted,
                         modifier = Modifier.weight(1f),
                     )
                     TripMetricItem(
                         value = "${uiState.displayAverageSpeed} ${uiState.speedUnit.label}",
                         label = "Rata-rata",
-                        valueColor = RambuColors.Ink,
-                        labelColor = RambuColors.Muted,
                         modifier = Modifier.weight(1f),
                     )
                     TripMetricItem(
                         value = "${uiState.displayMaxSpeed} ${uiState.speedUnit.label}",
                         label = "Tertinggi",
-                        valueColor = RambuColors.Ink,
-                        labelColor = RambuColors.Muted,
                         modifier = Modifier.weight(1f),
                     )
                 }
 
-                RambuTabBar(
+                MarkaTabBar(
                     selectedTab = uiState.selectedTab,
                     onSelectTab = onSelectTab,
                 )
@@ -357,7 +314,7 @@ private fun VerticalSpeedField(
             if (isOverspeed && uiState.isLimitEnabled && currentSpeedY < limitY) {
                 val bandWidth = 36.dp.toPx()
                 drawRect(
-                    color = RambuColors.YellowFill,
+                    color = MarkaColors.YellowFill,
                     topLeft = Offset(size.width - bandWidth, currentSpeedY),
                     size = Size(bandWidth, limitY - currentSpeedY),
                 )
@@ -379,7 +336,7 @@ private fun VerticalSpeedField(
                     uiState.isLimitEnabled &&
                     v > uiState.displaySpeedLimit &&
                     v <= uiState.displaySpeed
-                val tickColor = if (inOverBand) RambuColors.Ink else fgColor
+                val tickColor = if (inOverBand) MarkaColors.Ink else fgColor
 
                 drawRect(
                     color = tickColor,
@@ -388,12 +345,14 @@ private fun VerticalSpeedField(
                 )
             }
 
-            // 4. Scale numbers (0, 20, 40, ..., maxScale) avoiding collision with RambuLimitSign
+            // 4. Scale numbers (0, 20, 40, ..., maxScale) avoiding collision with SpeedLimitSign
             val scaleLabelRightX = size.width - 40.dp.toPx()
-            val signClearancePx = 46.dp.toPx()
+            val signClearancePx = signSize.toPx() / 2f + 8.dp.toPx()
+            val pointerClearancePx = 18.dp.toPx()
             for (v in 0..maxScale step 20) {
                 val y = speedToY(v.toFloat())
                 if (uiState.isLimitEnabled && abs(y - limitY) < signClearancePx) continue
+                if (hasSpeed && abs(y - currentSpeedY) < pointerClearancePx) continue
 
                 val layoutResult = textMeasurer.measure(
                     text = v.toString(),
@@ -440,7 +399,7 @@ private fun VerticalSpeedField(
             }
         }
 
-        // Floating RambuLimitSign aligned to limitY on the vertical ruler (tap -> Alarm settings!)
+        // Floating SpeedLimitSign aligned to limitY on the vertical ruler (tap -> Alarm settings!)
         if (uiState.isLimitEnabled) {
             val signSizePx = with(density) { signSize.toPx() }
             val signX = (widthPx - with(density) { (signSize + 38.dp).toPx() }).roundToInt()
@@ -448,7 +407,7 @@ private fun VerticalSpeedField(
                 .coerceIn(with(density) { signMinTop.toPx() }, (heightPx - signSizePx - 8f).coerceAtLeast(with(density) { signMinTop.toPx() }))
                 .roundToInt()
 
-            RambuLimitSign(
+            SpeedLimitSign(
                 limitValue = uiState.displaySpeedLimit,
                 outerSize = signSize,
                 onClick = onSignClick,
@@ -457,6 +416,25 @@ private fun VerticalSpeedField(
         }
     }
 }
+
+/** End of the speed scale: 140, or 180 for a high limit or a high speed. */
+private fun speedScaleMax(uiState: SpeedometerUiState): Int =
+    if (uiState.displaySpeedLimit > 125 || uiState.displaySpeed > 130) 180 else 140
+
+@Composable
+private fun rememberAnimatedSpeed(uiState: SpeedometerUiState, maxScale: Int): State<Float> =
+    animateFloatAsState(
+        targetValue = if (uiState.hasReadableSpeed) {
+            uiState.displaySpeed.toFloat().coerceIn(0f, maxScale.toFloat())
+        } else {
+            0f
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "speedLevel",
+    )
 
 /** Colors of the driving field for the current state (Aman, Hampir batas, Terlalu cepat, GPS hilang). */
 private data class DrivingFieldColors(
@@ -474,48 +452,48 @@ private fun rememberDrivingFieldColors(uiState: SpeedometerUiState): DrivingFiel
     val flashPhase = rememberAlarmFlashLevel(uiState)
 
     val targetBaseBg = when {
-        !hasSpeed -> RambuColors.Slate
-        isOverspeed -> RambuColors.Red
-        isApproaching -> RambuColors.Yellow
-        else -> RambuColors.Green
+        !hasSpeed -> MarkaColors.Slate
+        isOverspeed -> MarkaColors.Red
+        isApproaching -> MarkaColors.Yellow
+        else -> MarkaColors.Green
     }
     val smoothBaseBg by animateColorAsState(
         targetValue = targetBaseBg,
         animationSpec = tween(200),
-        label = "landscapeBaseBg",
+        label = "drivingFieldBackground",
     )
     val canvasBg = if (isOverspeed && !uiState.isAlarmSnoozed) {
-        lerp(RambuColors.Red, RambuColors.RedFlash, flashPhase)
+        lerp(MarkaColors.Red, MarkaColors.RedFlash, flashPhase)
     } else {
         smoothBaseBg
     }
 
     val levelFillColor = when {
         !hasSpeed -> Color.Transparent
-        isOverspeed && !uiState.isAlarmSnoozed -> lerp(RambuColors.RedFill, RambuColors.RedFillFlash, flashPhase)
-        isOverspeed -> RambuColors.RedFill
-        isApproaching -> RambuColors.YellowFill
-        else -> RambuColors.GreenFill
+        isOverspeed && !uiState.isAlarmSnoozed -> lerp(MarkaColors.RedFill, MarkaColors.RedFillFlash, flashPhase)
+        isOverspeed -> MarkaColors.RedFill
+        isApproaching -> MarkaColors.YellowFill
+        else -> MarkaColors.GreenFill
     }
 
     return DrivingFieldColors(
         background = canvasBg,
         levelFill = levelFillColor,
-        foreground = if (hasSpeed && isApproaching) RambuColors.Ink else RambuColors.White,
+        foreground = if (hasSpeed && isApproaching) MarkaColors.Ink else MarkaColors.White,
     )
 }
 
 /**
- * Landscape Live Speedometer of Claude - Rambu. Wide windows show the navigation rail and one of:
+ * Landscape Live Speedometer of Marka. Wide windows show the navigation rail and one of:
  *  - Peta: driving panel + live road map
  *  - Slot GMaps: driving panel + empty area for a Google Maps window
  *  - Info: Screens 8 & 9 with the horizontal ruler
  * Narrow windows (Android split-screen) show a compact version of the Info layout.
  */
 @Composable
-fun KecepatanLandscapeScreen(
+fun MarkaSpeedLandscapeScreen(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleLandscapeMenu: () -> Unit,
     onSnoozeAlarm: () -> Unit,
     onUnsnoozeAlarm: () -> Unit,
@@ -525,23 +503,12 @@ fun KecepatanLandscapeScreen(
     onToggleMapDarkTheme: () -> Unit,
     onLaunchGoogleMaps: () -> Unit,
 ) {
-    val maxScale = if (uiState.displaySpeedLimit > 125 || uiState.displaySpeed > 130) 180 else 140
-    val animatedDisplaySpeed by animateFloatAsState(
-        targetValue = if (uiState.hasReadableSpeed) {
-            uiState.displaySpeed.toFloat().coerceIn(0f, maxScale.toFloat())
-        } else {
-            0f
-        },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "landscapeSpeedLevel",
-    )
+    val maxScale = speedScaleMax(uiState)
+    val animatedDisplaySpeed by rememberAnimatedSpeed(uiState, maxScale)
     val colors = rememberDrivingFieldColors(uiState)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= RAMBU_WIDE_LANDSCAPE_MIN_WIDTH
+        val isWide = maxWidth >= WIDE_LANDSCAPE_MIN_WIDTH
         val infoField = @Composable {
             LandscapeInfoField(
                 uiState = uiState,
@@ -552,7 +519,7 @@ fun KecepatanLandscapeScreen(
                 onSnoozeAlarm = onSnoozeAlarm,
                 onUnsnoozeAlarm = onUnsnoozeAlarm,
                 onToggleUnit = onToggleUnit,
-                onOpenAlarmTab = { onSelectTab(RambuTab.ALARM) },
+                onOpenAlarmTab = { onSelectTab(AppTab.ALARM) },
                 onGpsActionClick = onGpsActionClick,
                 onSelectRightMode = onSelectRightMode,
             )
@@ -563,8 +530,8 @@ fun KecepatanLandscapeScreen(
             return@BoxWithConstraints
         }
 
-        RambuLandscapeScaffold(
-            selectedTab = RambuTab.KECEPATAN,
+        MarkaLandscapeScaffold(
+            selectedTab = AppTab.KECEPATAN,
             isRailCollapsed = uiState.isLandscapeMenuCollapsed,
             topStripColor = colors.background,
             onSelectTab = onSelectTab,
@@ -575,7 +542,7 @@ fun KecepatanLandscapeScreen(
             } else {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val panelWidth = (maxWidth * 0.40f).coerceIn(264.dp, 380.dp)
-                    val alarmFrameColor = if (uiState.isAlarmSnoozed) RambuColors.RedFill else colors.levelFill
+                    val alarmFrameColor = if (uiState.isAlarmSnoozed) MarkaColors.RedFill else colors.levelFill
                     Row(modifier = Modifier.fillMaxSize()) {
                         LandscapeDrivingPanel(
                             uiState = uiState,
@@ -585,7 +552,7 @@ fun KecepatanLandscapeScreen(
                             onSnoozeAlarm = onSnoozeAlarm,
                             onUnsnoozeAlarm = onUnsnoozeAlarm,
                             onToggleUnit = onToggleUnit,
-                            onOpenAlarmTab = { onSelectTab(RambuTab.ALARM) },
+                            onOpenAlarmTab = { onSelectTab(AppTab.ALARM) },
                             onGpsActionClick = onGpsActionClick,
                             modifier = Modifier
                                 .width(panelWidth)
@@ -595,7 +562,7 @@ fun KecepatanLandscapeScreen(
                             .weight(1f)
                             .fillMaxHeight()
                         if (uiState.landscapeRightMode == LandscapeRightMode.INTEGRATED_MAP) {
-                            RambuLiveMapPane(
+                            MarkaLiveMapPane(
                                 uiState = uiState,
                                 alarmFrameColor = alarmFrameColor,
                                 onSelectMode = onSelectRightMode,
@@ -604,7 +571,7 @@ fun KecepatanLandscapeScreen(
                                 modifier = paneModifier,
                             )
                         } else {
-                            RambuGoogleMapsSlotPane(
+                            MarkaGoogleMapsSlotPane(
                                 uiState = uiState,
                                 alarmFrameColor = alarmFrameColor,
                                 onSelectMode = onSelectRightMode,
@@ -662,12 +629,9 @@ private fun LandscapeDrivingPanel(
                     .weight(1f)
                     .padding(end = 88.dp),
             ) {
-                // Two digits need 1.3 em and three digits need 1.75 em in Overpass Black
-                val digitWidthEm = if (uiState.displaySpeed >= 100) 1.75f else 1.32f
-                val speedSize = min(maxWidth.value / digitWidthEm, maxHeight.value * 0.44f)
-                    .coerceIn(56f, 168f)
-                    .dp
-                val speedFontSp = with(LocalDensity.current) { speedSize.toSp() }
+                // Keep the digits clear of the limit sign, and leave room for the long no-signal text
+                val digitsWidth = maxWidth - 16.dp
+                val digitsHeight = if (uiState.hasReadableSpeed) (maxHeight * 0.44f).coerceAtMost(168.dp) else 64.dp
 
                 Column(modifier = Modifier.fillMaxSize()) {
                     GpsStatusHeader(
@@ -677,20 +641,11 @@ private fun LandscapeDrivingPanel(
                         onClick = onGpsActionClick,
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    Text(
+                    SpeedDigits(
                         text = if (uiState.hasReadableSpeed) uiState.displaySpeed.toString() else "--",
-                        style = TextStyle(
-                            fontFamily = OverpassFontFamily,
-                            fontWeight = FontWeight.Black,
-                            fontSize = speedFontSp,
-                            lineHeight = speedFontSp,
-                            letterSpacing = (-3).sp,
-                            fontFeatureSettings = "tnum",
-                            color = colors.foreground,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
+                        color = colors.foreground,
+                        maxWidth = digitsWidth,
+                        maxHeight = digitsHeight,
                     )
                     Text(
                         text = uiState.speedUnit.label,
@@ -699,18 +654,17 @@ private fun LandscapeDrivingPanel(
                         fontSize = 20.sp,
                         color = colors.foreground,
                         modifier = Modifier
-                            // Close the empty space below the digits
-                            .offset(y = -speedSize * 0.1f)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onToggleUnit)
                             .padding(end = 12.dp),
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = statusTitle,
+                        // The full title does not fit beside the scale
+                        text = if (uiState.hasReadableSpeed) statusTitle else "Tidak terbaca",
                         fontFamily = OverpassFontFamily,
                         fontWeight = FontWeight.Black,
-                        fontSize = 22.sp,
+                        fontSize = if (uiState.hasReadableSpeed) 22.sp else 20.sp,
                         lineHeight = 24.sp,
                         color = colors.foreground,
                         maxLines = 2,
@@ -723,7 +677,7 @@ private fun LandscapeDrivingPanel(
                         fontSize = 14.sp,
                         lineHeight = 18.sp,
                         color = colors.foreground,
-                        maxLines = 3,
+                        maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -802,7 +756,7 @@ private fun LandscapeInfoField(
             if (isOverspeed && uiState.isLimitEnabled && currentSpeedX > limitX) {
                 val bandH = 36.dp.toPx()
                 drawRect(
-                    color = RambuColors.YellowFill,
+                    color = MarkaColors.YellowFill,
                     topLeft = Offset(limitX, size.height - bandH),
                     size = Size(currentSpeedX - limitX, bandH),
                 )
@@ -824,7 +778,7 @@ private fun LandscapeInfoField(
                     uiState.isLimitEnabled &&
                     v > uiState.displaySpeedLimit &&
                     v <= uiState.displaySpeed
-                val tickColor = if (inOverBand) RambuColors.Ink else fgColor
+                val tickColor = if (inOverBand) MarkaColors.Ink else fgColor
 
                 drawRect(
                     color = tickColor,
@@ -833,9 +787,9 @@ private fun LandscapeInfoField(
                 )
             }
 
-            // 4. Scale numbers above major ticks (avoiding RambuLimitSign above limitX)
+            // 4. Scale numbers above major ticks (avoiding SpeedLimitSign above limitX)
             val labelBottomY = size.height - 38.dp.toPx()
-            val signClearancePx = 54.dp.toPx()
+            val signClearancePx = signSize.toPx() / 2f + 18.dp.toPx()
             for (v in 0..maxScale step 20) {
                 val x = speedToX(v.toFloat())
                 if (uiState.isLimitEnabled && abs(x - limitX) < signClearancePx) continue
@@ -871,7 +825,7 @@ private fun LandscapeInfoField(
             }
         }
 
-        // Floating RambuLimitSign directly above limitX near bottom ruler
+        // Floating SpeedLimitSign directly above limitX near bottom ruler
         if (uiState.isLimitEnabled) {
             val signSizePx = with(density) { signSize.toPx() }
             val signX = (limitX - signSizePx / 2f)
@@ -881,7 +835,7 @@ private fun LandscapeInfoField(
                 .coerceAtLeast(8f)
                 .roundToInt()
 
-            RambuLimitSign(
+            SpeedLimitSign(
                 limitValue = uiState.displaySpeedLimit,
                 outerSize = signSize,
                 onClick = onOpenAlarmTab,
@@ -967,7 +921,7 @@ private fun LandscapeInfoField(
                         fgColor = fgColor,
                         onClick = onGpsActionClick,
                     )
-                    RambuLandscapeModeSwitcher(
+                    MarkaLandscapeModeSwitcher(
                         selectedMode = uiState.landscapeRightMode,
                         onSelectMode = onSelectRightMode,
                     )
@@ -1035,7 +989,7 @@ private fun LandscapeInfoField(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 TripMetricItem(
-                                    value = formatRambuDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel),
+                                    value = formatDistance(uiState.displayTripDistance, uiState.speedUnit.distanceLabel),
                                     label = "Jarak",
                                     valueColor = fgColor,
                                     labelColor = fgColor.copy(alpha = 0.85f),
@@ -1077,31 +1031,17 @@ private fun SpeedReadout(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.CenterStart) {
-        // Two digits need 1.3 em and three digits need 1.75 em in Overpass Black
-        val digitWidthEm = if (uiState.displaySpeed >= 100) 1.75f else 1.32f
-        val unitWidth = unitFontSize.value * 2.8f + 8f
-        val digitSize = min((maxWidth.value - unitWidth) / digitWidthEm, maxHeight.value * 0.96f)
-            .coerceIn(40f, 224f)
-            .dp
-        val density = LocalDensity.current
-        val digitSp = with(density) { digitSize.toSp() }
-        val unitSp = with(density) { unitFontSize.toSp() }
+        val unitWidth = unitFontSize * 2.8f + 8.dp
+        val digitsWidth = maxWidth - unitWidth
+        val digitsHeight = maxHeight * 0.96f
+        val unitSp = with(LocalDensity.current) { unitFontSize.toSp() }
 
         Row {
-            Text(
+            SpeedDigits(
                 text = if (uiState.hasReadableSpeed) uiState.displaySpeed.toString() else "--",
-                style = TextStyle(
-                    fontFamily = OverpassFontFamily,
-                    fontWeight = FontWeight.Black,
-                    fontSize = digitSp,
-                    lineHeight = digitSp,
-                    letterSpacing = (-4).sp,
-                    fontFeatureSettings = "tnum",
-                    color = color,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-                maxLines = 1,
-                softWrap = false,
+                color = color,
+                maxWidth = digitsWidth,
+                maxHeight = digitsHeight,
                 modifier = Modifier.alignByBaseline(),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -1131,7 +1071,7 @@ private fun GpsStatusHeader(
     val (icon, text) = when {
         uiState.isSimulationMode -> Icons.Rounded.Science to "Simulasi kecepatan aktif"
         uiState.gpsStatus == GpsStatus.LOCKED -> {
-            val acc = uiState.gpsAccuracyMeters?.let { ", ±${it.roundToInt()} m" } ?: ""
+            val acc = uiState.gpsAccuracyMeters?.let { ", ±${it.roundToInt()}\u00A0m" } ?: ""
             Icons.Rounded.MyLocation to "GPS akurat$acc"
         }
         uiState.gpsStatus == GpsStatus.SEARCHING -> {
@@ -1185,7 +1125,7 @@ private fun MuteAlarmButton(
     val corner = if (compact) 14.dp else 20.dp
     Surface(
         shape = RoundedCornerShape(corner),
-        color = RambuColors.White,
+        color = MarkaColors.White,
         modifier = modifier
             .height(if (compact) 48.dp else 84.dp)
             .clip(RoundedCornerShape(corner))
@@ -1204,7 +1144,7 @@ private fun MuteAlarmButton(
             Icon(
                 imageVector = if (isSnoozed) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
                 contentDescription = null,
-                tint = RambuColors.Ink,
+                tint = MarkaColors.Ink,
                 modifier = Modifier.size(if (compact) 20.dp else 30.dp),
             )
             Spacer(modifier = Modifier.width(if (compact) 8.dp else 12.dp))
@@ -1219,44 +1159,9 @@ private fun MuteAlarmButton(
                 fontSize = if (compact) 15.sp else 23.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = RambuColors.Ink,
+                color = MarkaColors.Ink,
             )
         }
-    }
-}
-
-@Composable
-fun TripMetricItem(
-    value: String,
-    label: String,
-    valueColor: Color,
-    labelColor: Color,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value,
-            style = TextStyle(
-                fontFamily = OverpassFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = if (compact) 18.sp else 22.sp,
-                fontFeatureSettings = "tnum",
-                color = valueColor,
-            ),
-            maxLines = 1,
-        )
-        Text(
-            text = label,
-            fontFamily = OverpassFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = if (compact) 13.sp else 14.sp,
-            color = labelColor,
-            maxLines = 1,
-        )
     }
 }
 
@@ -1277,7 +1182,7 @@ private fun resolveDrivingStatusCopy(uiState: SpeedometerUiState): Pair<String, 
 
         uiState.isOverspeeding -> {
             val detail = if (uiState.excessDisplaySpeed > 0) {
-                "Turunkan ${uiState.excessDisplaySpeed} $unit untuk kembali ke batas ${uiState.displaySpeedLimit}"
+                "Turunkan ${uiState.excessDisplaySpeed} $unit untuk kembali ke batas\u00A0${uiState.displaySpeedLimit}"
             } else {
                 "Kurangi kecepatan di bawah batas ${uiState.displaySpeedLimit} $unit"
             }

@@ -73,7 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.domain.SpeedUnit
-import com.example.speedalert.ui.speedometer.RambuTab
+import com.example.speedalert.ui.speedometer.AppTab
 import com.example.speedalert.ui.speedometer.SpeedometerUiState
 import com.example.speedalert.ui.theme.ChakraPetchFontFamily
 import com.example.speedalert.ui.theme.DmSansFontFamily
@@ -154,9 +154,9 @@ fun VeloxTelemetryTile(
  */
 @Composable
 fun VeloxBottomTabBar(
-    selectedTab: RambuTab,
+    selectedTab: AppTab,
     isAlarmState: Boolean,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -186,29 +186,29 @@ fun VeloxBottomTabBar(
                 VeloxBottomTabItem(
                     label = "Speedo",
                     icon = Icons.Rounded.Speed,
-                    selected = selectedTab == RambuTab.KECEPATAN,
-                    onClick = { onSelectTab(RambuTab.KECEPATAN) },
+                    selected = selectedTab == AppTab.KECEPATAN,
+                    onClick = { onSelectTab(AppTab.KECEPATAN) },
                     modifier = Modifier.weight(1f),
                 )
                 VeloxBottomTabItem(
                     label = "Batas Alarm",
                     icon = Icons.Rounded.NotificationsActive,
-                    selected = selectedTab == RambuTab.ALARM,
-                    onClick = { onSelectTab(RambuTab.ALARM) },
+                    selected = selectedTab == AppTab.ALARM,
+                    onClick = { onSelectTab(AppTab.ALARM) },
                     modifier = Modifier.weight(1f),
                 )
                 VeloxBottomTabItem(
                     label = "Riwayat",
                     icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                    selected = selectedTab == RambuTab.PERJALANAN,
-                    onClick = { onSelectTab(RambuTab.PERJALANAN) },
+                    selected = selectedTab == AppTab.PERJALANAN,
+                    onClick = { onSelectTab(AppTab.PERJALANAN) },
                     modifier = Modifier.weight(1f),
                 )
                 VeloxBottomTabItem(
                     label = "HUD",
                     icon = Icons.Rounded.OpenInFull,
-                    selected = selectedTab == RambuTab.HUD,
-                    onClick = { onSelectTab(RambuTab.HUD) },
+                    selected = selectedTab == AppTab.HUD,
+                    onClick = { onSelectTab(AppTab.HUD) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -275,9 +275,9 @@ private fun VeloxBottomTabItem(
 @Composable
 fun VeloxLandscapeNavRail(
     uiState: SpeedometerUiState,
-    selectedTab: RambuTab,
+    selectedTab: AppTab,
     isAlarmState: Boolean,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleCollapse: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -327,30 +327,30 @@ fun VeloxLandscapeNavRail(
                 VeloxRailItem(
                     label = "Speedo",
                     icon = Icons.Rounded.Speed,
-                    selected = selectedTab == RambuTab.KECEPATAN,
+                    selected = selectedTab == AppTab.KECEPATAN,
                     collapsed = collapsed,
-                    onClick = { onSelectTab(RambuTab.KECEPATAN) },
+                    onClick = { onSelectTab(AppTab.KECEPATAN) },
                 )
                 VeloxRailItem(
                     label = "Alarm",
                     icon = Icons.Rounded.NotificationsActive,
-                    selected = selectedTab == RambuTab.ALARM,
+                    selected = selectedTab == AppTab.ALARM,
                     collapsed = collapsed,
-                    onClick = { onSelectTab(RambuTab.ALARM) },
+                    onClick = { onSelectTab(AppTab.ALARM) },
                 )
                 VeloxRailItem(
                     label = "Riwayat",
                     icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                    selected = selectedTab == RambuTab.PERJALANAN,
+                    selected = selectedTab == AppTab.PERJALANAN,
                     collapsed = collapsed,
-                    onClick = { onSelectTab(RambuTab.PERJALANAN) },
+                    onClick = { onSelectTab(AppTab.PERJALANAN) },
                 )
                 VeloxRailItem(
                     label = "HUD",
                     icon = Icons.Rounded.OpenInFull,
-                    selected = selectedTab == RambuTab.HUD,
+                    selected = selectedTab == AppTab.HUD,
                     collapsed = collapsed,
-                    onClick = { onSelectTab(RambuTab.HUD) },
+                    onClick = { onSelectTab(AppTab.HUD) },
                 )
             }
 

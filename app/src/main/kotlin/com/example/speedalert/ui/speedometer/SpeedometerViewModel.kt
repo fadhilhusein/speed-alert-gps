@@ -24,7 +24,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-enum class RambuTab {
+enum class AppTab {
     KECEPATAN,
     ALARM,
     PERJALANAN,
@@ -38,8 +38,8 @@ enum class LandscapeRightMode(val shortLabel: String) {
 }
 
 data class SpeedometerUiState(
-    val uiDesignStyle: UiDesignStyle = UiDesignStyle.CLAUDE_RAMBU,
-    val selectedTab: RambuTab = RambuTab.KECEPATAN,
+    val uiDesignStyle: UiDesignStyle = UiDesignStyle.MARKA,
+    val selectedTab: AppTab = AppTab.KECEPATAN,
     val isLandscapeMenuCollapsed: Boolean = true,
     val landscapeRightMode: LandscapeRightMode = LandscapeRightMode.INTEGRATED_MAP,
     val isMapDarkTheme: Boolean = false,
@@ -141,7 +141,7 @@ data class SpeedometerUiState(
         get() = (displaySpeedLimit - displaySpeed).coerceAtLeast(0)
 
     val showPermissionOnboarding: Boolean
-        get() = uiDesignStyle == UiDesignStyle.CLAUDE_RAMBU &&
+        get() = uiDesignStyle == UiDesignStyle.MARKA &&
             !hasLocationPermission &&
             !hasDismissedPermissionScreen &&
             !isSimulationMode
@@ -203,8 +203,8 @@ class SpeedometerViewModel(
     fun setUiDesignStyle(style: UiDesignStyle) {
         preferencesRepository.saveUiDesignStyle(style)
         _uiState.update { state ->
-            val safeTab = if (style == UiDesignStyle.CLAUDE_RAMBU && state.selectedTab == RambuTab.HUD) {
-                RambuTab.KECEPATAN
+            val safeTab = if (style == UiDesignStyle.MARKA && state.selectedTab == AppTab.HUD) {
+                AppTab.KECEPATAN
             } else {
                 state.selectedTab
             }
@@ -219,13 +219,13 @@ class SpeedometerViewModel(
 
     fun toggleUiDesignStyle() {
         val next = when (_uiState.value.uiDesignStyle) {
-            UiDesignStyle.VELOX_DARK -> UiDesignStyle.CLAUDE_RAMBU
-            UiDesignStyle.CLAUDE_RAMBU -> UiDesignStyle.VELOX_DARK
+            UiDesignStyle.VELOX_DARK -> UiDesignStyle.MARKA
+            UiDesignStyle.MARKA -> UiDesignStyle.VELOX_DARK
         }
         setUiDesignStyle(next)
     }
 
-    fun selectTab(tab: RambuTab) {
+    fun selectTab(tab: AppTab) {
         _uiState.update { it.copy(selectedTab = tab) }
     }
 

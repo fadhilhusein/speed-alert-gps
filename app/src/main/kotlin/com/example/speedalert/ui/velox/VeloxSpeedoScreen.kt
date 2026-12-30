@@ -50,7 +50,7 @@ import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.domain.SpeedCalculator
 import com.example.speedalert.ui.alarm.rememberAlarmFlashLevel
 import com.example.speedalert.ui.speedometer.LandscapeRightMode
-import com.example.speedalert.ui.speedometer.RambuTab
+import com.example.speedalert.ui.speedometer.AppTab
 import com.example.speedalert.ui.speedometer.SpeedometerUiState
 import com.example.speedalert.ui.theme.ChakraPetchFontFamily
 import com.example.speedalert.ui.theme.DmSansFontFamily
@@ -75,7 +75,7 @@ private val QUICK_PRESETS = listOf(
 fun VeloxSpeedoPortraitScreen(
     uiState: SpeedometerUiState,
     nowMs: Long,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onLimitEnabledChange: (Boolean) -> Unit,
     onSpeedLimitAdjust: (Int) -> Unit,
     onSnooze30s: () -> Unit,
@@ -217,7 +217,7 @@ fun VeloxSpeedoPortraitScreen(
                 uiState = uiState,
                 activeAlarmSeconds = activeAlarmSec,
                 flashPhase = flashPhase,
-                onLimitTagClick = { onSelectTab(RambuTab.ALARM) },
+                onLimitTagClick = { onSelectTab(AppTab.ALARM) },
                 onUnitClick = onToggleUnit,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -252,7 +252,7 @@ fun VeloxSpeedoPortraitScreen(
                     onLimitEnabledChange = onLimitEnabledChange,
                     onSpeedLimitAdjust = onSpeedLimitAdjust,
                     onPresetSelect = {},
-                    onOpenAlarmTab = { onSelectTab(RambuTab.ALARM) },
+                    onOpenAlarmTab = { onSelectTab(AppTab.ALARM) },
                 )
 
                 // Screen 01: Trip Telemetry Grid (3 tiles)
@@ -337,7 +337,7 @@ fun VeloxSpeedoPortraitScreen(
 fun VeloxSpeedoLandscapeScreen(
     uiState: SpeedometerUiState,
     nowMs: Long,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleLandscapeMenu: () -> Unit,
     onSelectRightMode: (LandscapeRightMode) -> Unit,
     onToggleMapDarkTheme: () -> Unit,
@@ -420,7 +420,7 @@ fun VeloxSpeedoLandscapeScreen(
                     uiState = uiState,
                     activeAlarmSeconds = activeAlarmSec,
                     flashPhase = flashPhase,
-                    onLimitTagClick = { onSelectTab(RambuTab.ALARM) },
+                    onLimitTagClick = { onSelectTab(AppTab.ALARM) },
                     onUnitClick = onToggleUnit,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -431,7 +431,7 @@ fun VeloxSpeedoLandscapeScreen(
                     uiState = uiState,
                     snoozeRemainingSec = snoozeRemainingSec,
                     onSpeedLimitAdjust = onSpeedLimitAdjust,
-                    onOpenAlarmTab = { onSelectTab(RambuTab.ALARM) },
+                    onOpenAlarmTab = { onSelectTab(AppTab.ALARM) },
                     onSnooze30s = onSnooze30s,
                     onUnsnooze = onUnsnooze,
                 )
@@ -440,7 +440,7 @@ fun VeloxSpeedoLandscapeScreen(
             Row(modifier = Modifier.fillMaxSize()) {
                 VeloxLandscapeNavRail(
                     uiState = uiState,
-                    selectedTab = RambuTab.KECEPATAN,
+                    selectedTab = AppTab.KECEPATAN,
                     isAlarmState = isOverspeed,
                     onSelectTab = onSelectTab,
                     onToggleCollapse = onToggleLandscapeMenu,
@@ -543,7 +543,7 @@ fun VeloxSpeedoLandscapeScreen(
                                 uiState = uiState,
                                 activeAlarmSeconds = activeAlarmSec,
                                 flashPhase = flashPhase,
-                                onLimitTagClick = { onSelectTab(RambuTab.ALARM) },
+                                onLimitTagClick = { onSelectTab(AppTab.ALARM) },
                                 onUnitClick = onToggleUnit,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -555,7 +555,7 @@ fun VeloxSpeedoLandscapeScreen(
                                     uiState = uiState,
                                     snoozeRemainingSec = snoozeRemainingSec,
                                     onSpeedLimitAdjust = onSpeedLimitAdjust,
-                                    onOpenAlarmTab = { onSelectTab(RambuTab.ALARM) },
+                                    onOpenAlarmTab = { onSelectTab(AppTab.ALARM) },
                                     onSnooze30s = onSnooze30s,
                                     onUnsnooze = onUnsnooze,
                                 )
@@ -616,7 +616,7 @@ fun VeloxSpeedoLandscapeScreen(
                                             onLimitEnabledChange = onLimitEnabledChange,
                                             onSpeedLimitAdjust = onSpeedLimitAdjust,
                                             onPresetSelect = onSpeedLimitChange,
-                                            onOpenAlarmTab = { onSelectTab(RambuTab.ALARM) },
+                                            onOpenAlarmTab = { onSelectTab(AppTab.ALARM) },
                                         )
 
                                         Row(

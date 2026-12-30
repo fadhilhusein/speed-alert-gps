@@ -1,12 +1,12 @@
-# SpeedAlert GPS (`VELOX GPS` & `Claude - Rambu`)
+# SpeedAlert GPS (`VELOX GPS` & `MARKA`)
 
 Aplikasi Android **Live GPS Speedometer** (Kotlin + Jetpack Compose) dengan pengaturan batas kecepatan, alarm sirene + TTS Bahasa Indonesia + getaran, layar berkedip merah saat melebihi batas, serta **Peta GPS Live Terintegrasi & Mode Split-Screen Google Maps** pada orientasi Landscape.
 
 ## Fitur Utama
 - **2 Tema Desain Kokpit (1-Tap Switch di Pengaturan):**
-  - **Claude - Rambu (Default):** Desain rambu jalan kontras tinggi dengan warna status: `Aman` hijau, `Hampir batas` kuning, `Terlalu cepat` merah berkedip.
+  - **MARKA (Default):** Desain rambu jalan kontras tinggi dengan warna status: `Aman` hijau, `Hampir batas` kuning, `Terlalu cepat` merah berkedip.
   - **VELOX GPS (Tactical Dark OLED):** Radial dial `240°`, indikator satelit GNSS, dan mode proyeksi kaca depan **HUD Mirror**.
-- **Mode Landscape Rambu + Peta GPS & Google Maps:**
+- **Mode Landscape MARKA + Peta GPS & Google Maps:**
   - **Rail navigasi:** `Kecepatan`, `Alarm`, dan `Perjalanan` tersedia di landscape. Rail dapat diciutkan.
   - **Panel mengemudi:** Kecepatan, status, dan penggaris batas selalu terlihat di sisi kiri.
   - **3 Mode Panel Kanan:**

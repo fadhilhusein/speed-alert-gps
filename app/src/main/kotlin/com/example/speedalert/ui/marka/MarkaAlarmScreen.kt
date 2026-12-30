@@ -1,4 +1,4 @@
-package com.example.speedalert.ui.speedometer
+package com.example.speedalert.ui.marka
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -80,8 +80,11 @@ import androidx.compose.ui.unit.sp
 import com.example.speedalert.domain.AlarmPattern
 import com.example.speedalert.domain.AlarmSoundMode
 import com.example.speedalert.domain.SpeedCalculator
+import com.example.speedalert.domain.SpeedUnit
+import com.example.speedalert.ui.speedometer.AppTab
+import com.example.speedalert.ui.speedometer.SpeedometerUiState
+import com.example.speedalert.ui.theme.MarkaColors
 import com.example.speedalert.ui.theme.OverpassFontFamily
-import com.example.speedalert.ui.theme.RambuColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -95,12 +98,12 @@ private val ROAD_PRESETS = listOf(
 )
 
 /**
- * Screen 6: "6 Atur Batas Alarm" from Claude - Rambu.
+ * Screen 6: "6 Atur Batas Alarm" from Marka.
  */
 @Composable
-fun AturAlarmScreen(
+fun MarkaAlarmScreen(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onSpeedLimitChange: (Int) -> Unit,
     onSpeedLimitAdjust: (Int) -> Unit,
     onCycleEarlyWarning: () -> Unit,
@@ -117,7 +120,7 @@ fun AturAlarmScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(RambuColors.Surface),
+            .background(MarkaColors.Surface),
     ) {
         Column(
             modifier = Modifier
@@ -134,7 +137,7 @@ fun AturAlarmScreen(
                     fontFamily = OverpassFontFamily,
                     fontWeight = FontWeight.Black,
                     fontSize = 30.sp,
-                    color = RambuColors.Ink,
+                    color = MarkaColors.Ink,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
@@ -142,7 +145,7 @@ fun AturAlarmScreen(
                     fontFamily = OverpassFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
-                    color = RambuColors.Muted,
+                    color = MarkaColors.Muted,
                 )
             }
 
@@ -156,7 +159,7 @@ fun AturAlarmScreen(
                     .padding(start = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Left column: Big RambuLimitSign + (- / km/j / +) Stepper
+                // Left column: Big SpeedLimitSign + (- / km/j / +) Stepper
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -168,7 +171,7 @@ fun AturAlarmScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        RambuLimitSign(
+                        SpeedLimitSign(
                             limitValue = uiState.displaySpeedLimit,
                             outerSize = signSize,
                         )
@@ -183,8 +186,7 @@ fun AturAlarmScreen(
 
                 // Right column: Interactive Vertical Zone Ruler with Draggable Handle
                 InteractiveZoneRuler(
-                    speedLimitKmh = uiState.speedLimitKmh,
-                    earlyWarningKmh = uiState.earlyWarningKmh,
+                    uiState = uiState,
                     onSpeedLimitChange = onSpeedLimitChange,
                     modifier = Modifier
                         .width(126.dp)
@@ -218,7 +220,7 @@ fun AturAlarmScreen(
             )
         }
 
-        RambuTabBar(
+        MarkaTabBar(
             selectedTab = uiState.selectedTab,
             onSelectTab = onSelectTab,
         )
@@ -229,9 +231,9 @@ fun AturAlarmScreen(
  * Landscape version of Screen 6: limit controls on the left, alarm options on the right.
  */
 @Composable
-fun AturAlarmLandscapeScreen(
+fun MarkaAlarmLandscapeScreen(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleLandscapeMenu: () -> Unit,
     onSpeedLimitChange: (Int) -> Unit,
     onSpeedLimitAdjust: (Int) -> Unit,
@@ -246,19 +248,19 @@ fun AturAlarmLandscapeScreen(
     onSimulatedSpeedChange: (Float) -> Unit,
     onSwitchUiStyle: () -> Unit,
 ) {
-    RambuLandscapeScaffold(
-        selectedTab = RambuTab.ALARM,
+    MarkaLandscapeScaffold(
+        selectedTab = AppTab.ALARM,
         isRailCollapsed = uiState.isLandscapeMenuCollapsed,
-        topStripColor = RambuColors.Surface,
+        topStripColor = MarkaColors.Surface,
         onSelectTab = onSelectTab,
         onToggleRail = onToggleLandscapeMenu,
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(0.53f)
                     .fillMaxHeight()
-                    .background(RambuColors.Surface)
+                    .background(MarkaColors.Surface)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                     .padding(top = 8.dp, bottom = 12.dp),
             ) {
@@ -267,7 +269,7 @@ fun AturAlarmLandscapeScreen(
                     fontFamily = OverpassFontFamily,
                     fontWeight = FontWeight.Black,
                     fontSize = 26.sp,
-                    color = RambuColors.Ink,
+                    color = MarkaColors.Ink,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
                 Row(
@@ -282,19 +284,18 @@ fun AturAlarmLandscapeScreen(
                             .fillMaxHeight(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val signSize = min(maxWidth * 0.8f, maxHeight - 72.dp).coerceIn(72.dp, 190.dp)
+                        val signSize = min(maxWidth * 0.8f, maxHeight - 60.dp).coerceIn(72.dp, 190.dp)
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            RambuLimitSign(limitValue = uiState.displaySpeedLimit, outerSize = signSize)
-                            LimitStepper(uiState = uiState, onSpeedLimitAdjust = onSpeedLimitAdjust)
+                            SpeedLimitSign(limitValue = uiState.displaySpeedLimit, outerSize = signSize)
+                            LimitStepper(uiState = uiState, onSpeedLimitAdjust = onSpeedLimitAdjust, compact = true)
                         }
                     }
                     InteractiveZoneRuler(
-                        speedLimitKmh = uiState.speedLimitKmh,
-                        earlyWarningKmh = uiState.earlyWarningKmh,
+                        uiState = uiState,
                         onSpeedLimitChange = onSpeedLimitChange,
                         modifier = Modifier
                             .width(126.dp)
@@ -311,9 +312,9 @@ fun AturAlarmLandscapeScreen(
 
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(0.47f)
                     .fillMaxHeight()
-                    .background(RambuColors.White)
+                    .background(MarkaColors.White)
                     .verticalScroll(rememberScrollState())
                     .windowInsetsPadding(
                         WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom)
@@ -343,6 +344,7 @@ private fun LimitStepper(
     uiState: SpeedometerUiState,
     onSpeedLimitAdjust: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -351,21 +353,26 @@ private fun LimitStepper(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val buttonSize = if (compact) 48.dp else 60.dp
         StepperSquareButton(
             icon = Icons.Rounded.Remove,
             contentDescription = "Kurangi batas 5 km/j",
+            size = buttonSize,
             onClick = { onSpeedLimitAdjust(-5) },
         )
         Text(
             text = uiState.speedUnit.label,
             fontFamily = OverpassFontFamily,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 22.sp,
-            color = RambuColors.Ink,
+            fontSize = if (compact) 18.sp else 22.sp,
+            color = MarkaColors.Ink,
+            maxLines = 1,
+            softWrap = false,
         )
         StepperSquareButton(
             icon = Icons.Rounded.Add,
             contentDescription = "Tambah batas 5 km/j",
+            size = buttonSize,
             onClick = { onSpeedLimitAdjust(5) },
         )
     }
@@ -391,14 +398,14 @@ private fun RoadPresetsRow(
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = if (selected) RambuColors.Green else RambuColors.White,
+                color = if (selected) MarkaColors.Green else MarkaColors.White,
                 border = BorderStroke(
                     width = 2.dp,
-                    color = if (selected) RambuColors.Green else RambuColors.Line,
+                    color = if (selected) MarkaColors.Green else MarkaColors.Line,
                 ),
                 modifier = Modifier
-                    // Long labels get more room when the row is narrow
-                    .weight(if (compact && preset.label.length > 8) 1.2f else 1f)
+                    // Long labels get more room
+                    .weight(if (preset.label.length > 8) 1.25f else 1f)
                     .height(if (compact) 56.dp else 68.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable(role = Role.Button) { onSpeedLimitChange(preset.speedKmh) },
@@ -415,16 +422,17 @@ private fun RoadPresetsRow(
                             fontWeight = FontWeight.Black,
                             fontSize = 24.sp,
                             fontFeatureSettings = "tnum",
-                            color = if (selected) RambuColors.White else RambuColors.Ink,
+                            color = if (selected) MarkaColors.White else MarkaColors.Ink,
                         ),
                     )
                     Text(
                         text = preset.label,
                         fontFamily = OverpassFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 11.sp else 13.sp,
-                        color = if (selected) RambuColors.White else RambuColors.Muted,
+                        fontSize = if (compact) 11.sp else 12.sp,
+                        color = if (selected) MarkaColors.White else MarkaColors.Muted,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -436,7 +444,7 @@ private fun RoadPresetsRow(
 @Composable
 private fun AlarmOptionsList(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onCycleEarlyWarning: () -> Unit,
     onCycleAlarmSound: () -> Unit,
     onToggleVibration: () -> Unit,
@@ -451,7 +459,7 @@ private fun AlarmOptionsList(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(RambuColors.White),
+            .background(MarkaColors.White),
     ) {
         val earlyWarningText = if (uiState.earlyWarningKmh <= 0) {
             "Mati"
@@ -519,7 +527,7 @@ private fun AlarmOptionsList(
             onClick = onCycleBuffer,
         )
 
-        // Indoor Simulation Mode Option for instant testing of all Rambu states
+        // Indoor Simulation Mode Option for instant testing of all Marka states
         AlarmOptionSwitchRow(
             icon = Icons.Rounded.Science,
             title = "Mode simulasi",
@@ -532,7 +540,7 @@ private fun AlarmOptionsList(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(RambuColors.Surface.copy(alpha = 0.6f))
+                    .background(MarkaColors.Surface.copy(alpha = 0.6f))
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -546,17 +554,17 @@ private fun AlarmOptionsList(
                         fontFamily = OverpassFontFamily,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 15.sp,
-                        color = RambuColors.Ink,
+                        color = MarkaColors.Ink,
                     )
                     Text(
                         text = "Lihat layar →",
                         fontFamily = OverpassFontFamily,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 14.sp,
-                        color = RambuColors.Green,
+                        color = MarkaColors.Green,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { onSelectTab(RambuTab.KECEPATAN) }
+                            .clickable { onSelectTab(AppTab.KECEPATAN) }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
@@ -566,9 +574,9 @@ private fun AlarmOptionsList(
                     onValueChange = onSimulatedSpeedChange,
                     valueRange = 0f..140f,
                     colors = SliderDefaults.colors(
-                        thumbColor = RambuColors.Green,
-                        activeTrackColor = RambuColors.Green,
-                        inactiveTrackColor = RambuColors.Line,
+                        thumbColor = MarkaColors.Green,
+                        activeTrackColor = MarkaColors.Green,
+                        inactiveTrackColor = MarkaColors.Line,
                     ),
                 )
 
@@ -578,33 +586,33 @@ private fun AlarmOptionsList(
                 ) {
                     SimPresetChip(
                         label = "Aman",
-                        bgColor = RambuColors.Green,
-                        textColor = RambuColors.White,
+                        bgColor = MarkaColors.Green,
+                        textColor = MarkaColors.White,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             onSimulatedSpeedChange((uiState.speedLimitKmh - 12).coerceAtLeast(10).toFloat())
-                            onSelectTab(RambuTab.KECEPATAN)
+                            onSelectTab(AppTab.KECEPATAN)
                         },
                     )
                     SimPresetChip(
                         label = "Hampir",
-                        bgColor = RambuColors.Yellow,
-                        textColor = RambuColors.Ink,
+                        bgColor = MarkaColors.Yellow,
+                        textColor = MarkaColors.Ink,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             val warn = uiState.earlyWarningKmh.coerceAtLeast(3)
                             onSimulatedSpeedChange((uiState.speedLimitKmh - warn + 1).coerceAtLeast(5).toFloat())
-                            onSelectTab(RambuTab.KECEPATAN)
+                            onSelectTab(AppTab.KECEPATAN)
                         },
                     )
                     SimPresetChip(
                         label = "Lewat batas",
-                        bgColor = RambuColors.RedFill,
-                        textColor = RambuColors.White,
+                        bgColor = MarkaColors.RedFill,
+                        textColor = MarkaColors.White,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             onSimulatedSpeedChange((uiState.speedLimitKmh + 12).coerceAtMost(140).toFloat())
-                            onSelectTab(RambuTab.KECEPATAN)
+                            onSelectTab(AppTab.KECEPATAN)
                         },
                     )
                 }
@@ -615,7 +623,7 @@ private fun AlarmOptionsList(
             icon = Icons.Rounded.Palette,
             title = "Gaya tampilan",
             subtitle = "Pindah ke Velox Dark, ada mode HUD",
-            valueText = "Rambu",
+            valueText = "Marka",
             onClick = onSwitchUiStyle,
         )
     }
@@ -623,12 +631,19 @@ private fun AlarmOptionsList(
 
 @Composable
 private fun InteractiveZoneRuler(
-    speedLimitKmh: Int,
-    earlyWarningKmh: Int,
+    uiState: SpeedometerUiState,
     onSpeedLimitChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val maxScale = if (speedLimitKmh > 140) 180 else 140
+    // The scale uses the selected unit, so it agrees with the number on the sign
+    val unit = uiState.speedUnit
+    val speedLimit = uiState.displaySpeedLimit
+    val earlyWarning = SpeedCalculator.convertFromKmh(uiState.earlyWarningKmh.toFloat(), unit)
+    val maxScale = when {
+        unit == SpeedUnit.MPH -> if (speedLimit > 100) 120 else 100
+        speedLimit > 140 -> 180
+        else -> 140
+    }
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val currentOnLimitChange by rememberUpdatedState(onSpeedLimitChange)
@@ -644,30 +659,30 @@ private fun InteractiveZoneRuler(
             return (topPadPx + spanPx) - frac * spanPx
         }
 
-        fun yToSnappedSpeed(y: Float): Int {
+        fun yToSnappedKmh(y: Float): Int {
             val frac = (((topPadPx + spanPx) - y) / spanPx).coerceIn(0f, 1f)
             val raw = frac * maxScale
-            return ((raw / 5f).roundToInt() * 5).coerceIn(10, maxScale)
+            val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(10, maxScale)
+            return (snapped / unit.kmhFactor).roundToInt()
         }
 
-        val limitY = speedToY(speedLimitKmh.toFloat())
-        val warnStartSpeed = (speedLimitKmh - earlyWarningKmh.coerceAtLeast(0)).coerceAtLeast(0)
-        val warnY = speedToY(warnStartSpeed.toFloat())
+        val limitY = speedToY(speedLimit.toFloat())
+        val warnY = speedToY((speedLimit - earlyWarning).coerceAtLeast(0f))
         val zeroY = speedToY(0f)
         val topY = speedToY(maxScale.toFloat())
 
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(maxScale) {
+                .pointerInput(maxScale, unit, heightPx) {
                     detectTapGestures { offset ->
-                        currentOnLimitChange(yToSnappedSpeed(offset.y))
+                        currentOnLimitChange(yToSnappedKmh(offset.y))
                     }
                 }
-                .pointerInput(maxScale) {
+                .pointerInput(maxScale, unit, heightPx) {
                     detectVerticalDragGestures { change, _ ->
                         change.consume()
-                        currentOnLimitChange(yToSnappedSpeed(change.position.y))
+                        currentOnLimitChange(yToSnappedKmh(change.position.y))
                     }
                 },
         ) {
@@ -677,7 +692,7 @@ private fun InteractiveZoneRuler(
             // 1. Over Zone (Red, from topY down to limitY)
             if (limitY > topY) {
                 drawRect(
-                    color = RambuColors.RedFill,
+                    color = MarkaColors.RedFill,
                     topLeft = Offset(barLeft, topY),
                     size = Size(barWidth, limitY - topY),
                 )
@@ -686,7 +701,7 @@ private fun InteractiveZoneRuler(
             // 2. Warning Zone (Yellow, from limitY down to warnY)
             if (warnY > limitY) {
                 drawRect(
-                    color = RambuColors.YellowFill,
+                    color = MarkaColors.YellowFill,
                     topLeft = Offset(barLeft, limitY),
                     size = Size(barWidth, warnY - limitY),
                 )
@@ -695,7 +710,7 @@ private fun InteractiveZoneRuler(
             // 3. Safe Zone (Green, from warnY down to zeroY)
             if (zeroY > warnY) {
                 drawRect(
-                    color = RambuColors.GreenFill,
+                    color = MarkaColors.GreenFill,
                     topLeft = Offset(barLeft, warnY),
                     size = Size(barWidth, zeroY - warnY),
                 )
@@ -709,7 +724,7 @@ private fun InteractiveZoneRuler(
                 val y = speedToY(v.toFloat())
                 val tw = if (v % 20 == 0) majorTickW else minorTickW
                 drawRect(
-                    color = RambuColors.White,
+                    color = MarkaColors.White,
                     topLeft = Offset(size.width - tw, y - tickH / 2f),
                     size = Size(tw, tickH),
                 )
@@ -728,7 +743,7 @@ private fun InteractiveZoneRuler(
                         fontFamily = OverpassFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
-                        color = RambuColors.Muted,
+                        color = MarkaColors.Muted,
                         fontFeatureSettings = "tnum",
                     ),
                 )
@@ -745,7 +760,7 @@ private fun InteractiveZoneRuler(
             val lineW = 72.dp.toPx()
             val lineH = 5.dp.toPx()
             drawRect(
-                color = RambuColors.Ink,
+                color = MarkaColors.Ink,
                 topLeft = Offset(size.width - lineW, limitY - lineH / 2f),
                 size = Size(lineW, lineH),
             )
@@ -764,13 +779,13 @@ private fun InteractiveZoneRuler(
                 .offset { IntOffset(handleX, handleY) }
                 .size(handleSize)
                 .clip(CircleShape)
-                .background(RambuColors.Ink),
+                .background(MarkaColors.Ink),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.UnfoldMore,
                 contentDescription = "Geser batas kecepatan",
-                tint = RambuColors.White,
+                tint = MarkaColors.White,
                 modifier = Modifier.size(30.dp),
             )
         }
@@ -787,8 +802,8 @@ private fun StepperSquareButton(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = RambuColors.White,
-        border = BorderStroke(2.dp, RambuColors.Line),
+        color = MarkaColors.White,
+        border = BorderStroke(2.dp, MarkaColors.Line),
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(16.dp))
@@ -798,7 +813,7 @@ private fun StepperSquareButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (enabled) RambuColors.Ink else RambuColors.Line,
+                tint = if (enabled) MarkaColors.Ink else MarkaColors.Line,
                 modifier = Modifier.size(size / 2),
             )
         }
@@ -808,74 +823,36 @@ private fun StepperSquareButton(
 /** Input for the pause between two groups of three pulses. */
 @Composable
 private fun AlarmPauseRow(pauseSec: Int, onPauseChange: (Int) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(thickness = 1.dp, color = RambuColors.Line)
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            // The landscape pane of a small phone has no room for the icon
-            val showIcon = maxWidth >= 340.dp
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 74.dp)
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (showIcon) 14.dp else 8.dp),
-            ) {
-                if (showIcon) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = RambuColors.Ink,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Jeda alarm",
-                        fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp,
-                        color = RambuColors.Ink,
-                    )
-                    Text(
-                        text = "Setelah 3 bip",
-                        fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp,
-                        color = RambuColors.Muted,
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    StepperSquareButton(
-                        icon = Icons.Rounded.Remove,
-                        contentDescription = "Kurangi jeda ${AlarmPattern.PAUSE_STEP_SEC} detik",
-                        size = 48.dp,
-                        enabled = pauseSec > AlarmPattern.MIN_PAUSE_SEC,
-                        onClick = { onPauseChange(pauseSec - AlarmPattern.PAUSE_STEP_SEC) },
-                    )
-                    Text(
-                        text = "$pauseSec dtk",
-                        fontFamily = OverpassFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp,
-                        color = RambuColors.Green,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.width(52.dp),
-                    )
-                    StepperSquareButton(
-                        icon = Icons.Rounded.Add,
-                        contentDescription = "Tambah jeda ${AlarmPattern.PAUSE_STEP_SEC} detik",
-                        size = 48.dp,
-                        enabled = pauseSec < AlarmPattern.MAX_PAUSE_SEC,
-                        onClick = { onPauseChange(pauseSec + AlarmPattern.PAUSE_STEP_SEC) },
-                    )
-                }
-            }
+    AlarmOptionRow(icon = Icons.Rounded.Timer, title = "Jeda alarm", subtitle = "Setelah 3 bip") {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            StepperSquareButton(
+                icon = Icons.Rounded.Remove,
+                contentDescription = "Kurangi jeda ${AlarmPattern.PAUSE_STEP_SEC} detik",
+                size = 48.dp,
+                enabled = pauseSec > AlarmPattern.MIN_PAUSE_SEC,
+                onClick = { onPauseChange(pauseSec - AlarmPattern.PAUSE_STEP_SEC) },
+            )
+            Text(
+                text = "$pauseSec dtk",
+                fontFamily = OverpassFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp,
+                color = MarkaColors.Green,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = 52.dp),
+            )
+            StepperSquareButton(
+                icon = Icons.Rounded.Add,
+                contentDescription = "Tambah jeda ${AlarmPattern.PAUSE_STEP_SEC} detik",
+                size = 48.dp,
+                enabled = pauseSec < AlarmPattern.MAX_PAUSE_SEC,
+                onClick = { onPauseChange(pauseSec + AlarmPattern.PAUSE_STEP_SEC) },
+            )
         }
     }
 }
@@ -888,53 +865,13 @@ private fun AlarmOptionChevronRow(
     valueText: String,
     onClick: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(thickness = 1.dp, color = RambuColors.Line)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 74.dp)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = RambuColors.Ink,
-                modifier = Modifier.size(26.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontFamily = OverpassFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp,
-                    color = RambuColors.Ink,
-                )
-                Text(
-                    text = subtitle,
-                    fontFamily = OverpassFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                    color = RambuColors.Muted,
-                )
-            }
-            Text(
-                text = valueText,
-                fontFamily = OverpassFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 16.sp,
-                color = RambuColors.Green,
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = RambuColors.Muted,
-                modifier = Modifier.size(22.dp),
-            )
-        }
+    AlarmOptionRow(icon = icon, title = title, subtitle = subtitle, valueText = valueText, onClick = onClick) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MarkaColors.Muted,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -946,45 +883,83 @@ private fun AlarmOptionSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    AlarmOptionRow(icon = icon, title = title, subtitle = subtitle, onClick = { onCheckedChange(!checked) }) {
+        MarkaSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/**
+ * Base of all alarm option rows. A narrow list (landscape on a small phone) hides the icon and
+ * shows the value below the text, because they do not fit beside it.
+ */
+@Composable
+private fun AlarmOptionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    valueText: String? = null,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit,
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(thickness = 1.dp, color = RambuColors.Line)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 74.dp)
-                .clickable { onCheckedChange(!checked) }
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = RambuColors.Ink,
-                modifier = Modifier.size(26.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontFamily = OverpassFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp,
-                    color = RambuColors.Ink,
-                )
-                Text(
-                    text = subtitle,
-                    fontFamily = OverpassFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                    color = RambuColors.Muted,
-                )
+        HorizontalDivider(thickness = 1.dp, color = MarkaColors.Line)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isNarrow = maxWidth < 340.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 74.dp)
+                    .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                    .padding(horizontal = if (isNarrow) 14.dp else 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 8.dp else 14.dp),
+            ) {
+                if (!isNarrow) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MarkaColors.Ink,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = title,
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp,
+                        color = MarkaColors.Ink,
+                    )
+                    Text(
+                        text = subtitle,
+                        fontFamily = OverpassFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        color = MarkaColors.Muted,
+                    )
+                    if (isNarrow && valueText != null) OptionValueText(valueText)
+                }
+                if (!isNarrow && valueText != null) OptionValueText(valueText)
+                trailing()
             }
-            RambuSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
         }
     }
+}
+
+@Composable
+private fun OptionValueText(text: String) {
+    Text(
+        text = text,
+        fontFamily = OverpassFontFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 16.sp,
+        color = MarkaColors.Green,
+        maxLines = 1,
+    )
 }
 
 @Composable

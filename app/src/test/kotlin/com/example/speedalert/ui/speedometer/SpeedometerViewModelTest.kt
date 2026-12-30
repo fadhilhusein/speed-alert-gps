@@ -135,22 +135,29 @@ class SpeedometerViewModelTest {
     }
 
     @Test
-    fun claudeRambuIsDefaultAndCanSwitchToVelox() {
+    fun savedThemeNamesFromOlderVersionsStillWork() {
+        assertEquals(UiDesignStyle.MARKA, UiDesignStyle.fromStoredName("CLAUDE_RAMBU"))
+        assertEquals(UiDesignStyle.VELOX_DARK, UiDesignStyle.fromStoredName("VELOX_DARK"))
+        assertEquals(UiDesignStyle.MARKA, UiDesignStyle.fromStoredName(null))
+    }
+
+    @Test
+    fun markaIsDefaultAndCanSwitchToVelox() {
         val repo = FakeSpeedPreferencesRepository()
         val vm = SpeedometerViewModel(repo)
 
-        assertEquals(UiDesignStyle.CLAUDE_RAMBU, vm.uiState.value.uiDesignStyle)
+        assertEquals(UiDesignStyle.MARKA, vm.uiState.value.uiDesignStyle)
         assertFalse(vm.uiState.value.isMapDarkTheme)
 
         vm.toggleUiDesignStyle()
         assertEquals(UiDesignStyle.VELOX_DARK, vm.uiState.value.uiDesignStyle)
         assertTrue(vm.uiState.value.isMapDarkTheme)
-        vm.selectTab(RambuTab.HUD)
-        assertEquals(RambuTab.HUD, vm.uiState.value.selectedTab)
+        vm.selectTab(AppTab.HUD)
+        assertEquals(AppTab.HUD, vm.uiState.value.selectedTab)
 
         vm.toggleUiDesignStyle()
-        assertEquals(UiDesignStyle.CLAUDE_RAMBU, vm.uiState.value.uiDesignStyle)
-        assertEquals(RambuTab.KECEPATAN, vm.uiState.value.selectedTab)
+        assertEquals(UiDesignStyle.MARKA, vm.uiState.value.uiDesignStyle)
+        assertEquals(AppTab.KECEPATAN, vm.uiState.value.selectedTab)
     }
 
     @Test

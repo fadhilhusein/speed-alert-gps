@@ -46,6 +46,14 @@ import com.example.speedalert.domain.GpsStatus
 import com.example.speedalert.domain.SpeedUnit
 import com.example.speedalert.domain.UiDesignStyle
 import com.example.speedalert.ui.alarm.LocalAlarmStartMs
+import com.example.speedalert.ui.marka.MarkaAlarmLandscapeScreen
+import com.example.speedalert.ui.marka.MarkaAlarmScreen
+import com.example.speedalert.ui.marka.MarkaPermissionScreen
+import com.example.speedalert.ui.marka.MarkaSpeedLandscapeScreen
+import com.example.speedalert.ui.marka.MarkaSpeedPortraitScreen
+import com.example.speedalert.ui.marka.MarkaTripLandscapeScreen
+import com.example.speedalert.ui.marka.MarkaTripScreen
+import com.example.speedalert.ui.marka.WIDE_LANDSCAPE_MIN_WIDTH
 import com.example.speedalert.ui.velox.VeloxHistoryLandscapeScreen
 import com.example.speedalert.ui.velox.VeloxHistoryPortraitScreen
 import com.example.speedalert.ui.velox.VeloxHudScreen
@@ -56,7 +64,7 @@ import com.example.speedalert.ui.velox.VeloxSpeedoPortraitScreen
 import com.example.speedalert.ui.velox.launchGoogleMapsAdjacentOrFallback
 import kotlinx.coroutines.delay
 
-private const val VELOX_SMALL_WINDOW_MAX_FONT_SCALE = 1.1f
+private const val SMALL_WINDOW_MAX_FONT_SCALE = 1.1f
 
 @Composable
 fun SpeedometerRoute() {
@@ -234,7 +242,7 @@ fun SpeedometerRoute() {
         viewModel.setLimitEnabled(true)
         viewModel.setSimulationMode(true)
         viewModel.setSimulatedSpeedKmh((uiState.speedLimitKmh + 14).coerceAtMost(180).toFloat())
-        viewModel.selectTab(RambuTab.KECEPATAN)
+        viewModel.selectTab(AppTab.KECEPATAN)
     }
 
     CompositionLocalProvider(LocalAlarmStartMs provides alarmStartMs) {
@@ -289,7 +297,7 @@ fun SpeedometerRoute() {
             onSwitchUiStyle = viewModel::toggleUiDesignStyle,
             onGpsActionClick = {
                 when {
-                    uiState.isSimulationMode -> viewModel.selectTab(RambuTab.ALARM)
+                    uiState.isSimulationMode -> viewModel.selectTab(AppTab.ALARM)
                     uiState.gpsStatus == GpsStatus.NO_PERMISSION -> requestLocationPermission()
                     uiState.gpsStatus == GpsStatus.GPS_DISABLED -> openLocationSettings()
                     else -> Unit
@@ -305,7 +313,7 @@ fun SpeedometerScreen(
     nowMs: Long,
     onAllowLocationClick: () -> Unit,
     onDismissOnboarding: () -> Unit,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleLandscapeMenu: () -> Unit,
     onSelectRightMode: (LandscapeRightMode) -> Unit,
     onToggleMapDarkTheme: () -> Unit,
@@ -341,15 +349,15 @@ fun SpeedometerScreen(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isLandscape = maxWidth > maxHeight
-        val isWideLandscape = isLandscape && maxWidth >= RAMBU_WIDE_LANDSCAPE_MIN_WIDTH
+        val isWideLandscape = isLandscape && maxWidth >= WIDE_LANDSCAPE_MIN_WIDTH
         val isVelox = uiState.uiDesignStyle == UiDesignStyle.VELOX_DARK
 
-        // Rambu tab on screen, or null while the permission onboarding is visible.
+        // Marka tab on screen, or null while the permission onboarding is visible.
         // An active alarm always brings the driver back to the speed screen.
-        val rambuTab = when {
-            uiState.showPermissionOnboarding && !isLandscape -> null
-            uiState.isOverspeeding && !uiState.isAlarmSnoozed -> RambuTab.KECEPATAN
-            uiState.selectedTab == RambuTab.HUD -> RambuTab.KECEPATAN
+        val activeTab = when {
+            uiState.showPermissionOnboarding -> null
+            uiState.isOverspeeding && !uiState.isAlarmSnoozed -> AppTab.KECEPATAN
+            uiState.selectedTab == AppTab.HUD -> AppTab.KECEPATAN
             else -> uiState.selectedTab
         }
 
@@ -357,16 +365,17 @@ fun SpeedometerScreen(
         val useDarkStatusIcons = if (isVelox) {
             false
         } else {
-            when (rambuTab) {
+            when (activeTab) {
                 null -> false
-                RambuTab.ALARM -> true
-                RambuTab.PERJALANAN -> false
+                AppTab.ALARM -> true
+                AppTab.PERJALANAN -> false
                 else -> uiState.hasReadableSpeed && uiState.isApproachingLimit
             }
         }
         val useDarkNavIcons = !isVelox && when {
+            activeTab == null -> true
             !isLandscape -> !uiState.isOverspeeding
-            rambuTab == RambuTab.KECEPATAN -> isWideLandscape &&
+            activeTab == AppTab.KECEPATAN -> isWideLandscape &&
                 uiState.landscapeRightMode != LandscapeRightMode.CONTROLS_PANEL
             else -> true
         }
@@ -380,30 +389,30 @@ fun SpeedometerScreen(
             }
         }
 
-        if (isVelox) {
-            // Velox sets only font sizes. Without this, its small labels inherit the 24 sp line
-            // height of the Material body style and no longer fit in their cards.
-            // Small windows have fixed-height cards, so very large system fonts are limited there.
-            val systemDensity = LocalDensity.current
-            val isSmallWindow = minOf(maxWidth, maxHeight) < 400.dp
-            val veloxDensity = if (isSmallWindow && systemDensity.fontScale > VELOX_SMALL_WINDOW_MAX_FONT_SCALE) {
-                Density(systemDensity.density, VELOX_SMALL_WINDOW_MAX_FONT_SCALE)
-            } else {
-                systemDensity
-            }
-            CompositionLocalProvider(
-                LocalTextStyle provides TextStyle.Default,
-                LocalDensity provides veloxDensity,
-            ) {
+        // The screens set only font sizes. Without this, small labels inherit the 24 sp line height
+        // of the Material body style and no longer fit in their cards.
+        // Small windows have fixed-height cards, so very large system fonts are limited there.
+        val systemDensity = LocalDensity.current
+        val isSmallWindow = minOf(maxWidth, maxHeight) < 400.dp
+        val screenDensity = if (isSmallWindow && systemDensity.fontScale > SMALL_WINDOW_MAX_FONT_SCALE) {
+            Density(systemDensity.density, SMALL_WINDOW_MAX_FONT_SCALE)
+        } else {
+            systemDensity
+        }
+        CompositionLocalProvider(
+            LocalTextStyle provides TextStyle.Default,
+            LocalDensity provides screenDensity,
+        ) {
+            if (isVelox) {
                 // Page 1: VELOX GPS Tactical Dark UI (8 Portrait & Landscape Screens + HUD)
-                val effectiveTab = if (uiState.isOverspeeding && !uiState.isAlarmSnoozed && uiState.selectedTab != RambuTab.HUD) {
-                    RambuTab.KECEPATAN
+                val effectiveTab = if (uiState.isOverspeeding && !uiState.isAlarmSnoozed && uiState.selectedTab != AppTab.HUD) {
+                    AppTab.KECEPATAN
                 } else {
                     uiState.selectedTab
                 }
 
                 when (effectiveTab) {
-                    RambuTab.KECEPATAN -> {
+                    AppTab.KECEPATAN -> {
                         if (isLandscape) {
                             VeloxSpeedoLandscapeScreen(
                                 uiState = uiState,
@@ -440,7 +449,7 @@ fun SpeedometerScreen(
                         }
                     }
 
-                    RambuTab.ALARM -> {
+                    AppTab.ALARM -> {
                         if (isWideLandscape) {
                             VeloxSettingsLandscapeScreen(
                                 uiState = uiState,
@@ -486,7 +495,7 @@ fun SpeedometerScreen(
                         }
                     }
 
-                    RambuTab.PERJALANAN -> {
+                    AppTab.PERJALANAN -> {
                         if (isWideLandscape) {
                             VeloxHistoryLandscapeScreen(
                                 uiState = uiState,
@@ -506,7 +515,7 @@ fun SpeedometerScreen(
                         }
                     }
 
-                    RambuTab.HUD -> {
+                    AppTab.HUD -> {
                         VeloxHudScreen(
                             uiState = uiState,
                             isLandscape = isLandscape,
@@ -515,100 +524,100 @@ fun SpeedometerScreen(
                         )
                     }
                 }
-            }
-        } else {
-            // Claude - Rambu UI (default)
-            when (rambuTab) {
-                null -> {
-                    IzinLokasiScreen(
-                        displaySpeedLimit = uiState.displaySpeedLimit,
-                        onAllowLocationClick = onAllowLocationClick,
-                        onLaterClick = onDismissOnboarding,
-                    )
-                }
-
-                RambuTab.ALARM -> {
-                    if (isWideLandscape) {
-                        AturAlarmLandscapeScreen(
-                            uiState = uiState,
-                            onSelectTab = onSelectTab,
-                            onToggleLandscapeMenu = onToggleLandscapeMenu,
-                            onSpeedLimitChange = onSpeedLimitChange,
-                            onSpeedLimitAdjust = onSpeedLimitAdjust,
-                            onCycleEarlyWarning = onCycleEarlyWarning,
-                            onCycleAlarmSound = onCycleAlarmSound,
-                            onToggleVibration = onToggleVibration,
-                            onToggleTts = onToggleTts,
-                            onCycleBuffer = onCycleBuffer,
-                            onCycleAlarmPattern = onCycleAlarmPattern,
-                            onAlarmPauseChange = onAlarmPauseChange,
-                            onToggleSimulation = onToggleSimulation,
-                            onSimulatedSpeedChange = onSimulatedSpeedChange,
-                            onSwitchUiStyle = onSwitchUiStyle,
-                        )
-                    } else {
-                        AturAlarmScreen(
-                            uiState = uiState,
-                            onSelectTab = onSelectTab,
-                            onSpeedLimitChange = onSpeedLimitChange,
-                            onSpeedLimitAdjust = onSpeedLimitAdjust,
-                            onCycleEarlyWarning = onCycleEarlyWarning,
-                            onCycleAlarmSound = onCycleAlarmSound,
-                            onToggleVibration = onToggleVibration,
-                            onToggleTts = onToggleTts,
-                            onCycleBuffer = onCycleBuffer,
-                            onCycleAlarmPattern = onCycleAlarmPattern,
-                            onAlarmPauseChange = onAlarmPauseChange,
-                            onToggleSimulation = onToggleSimulation,
-                            onSimulatedSpeedChange = onSimulatedSpeedChange,
-                            onSwitchUiStyle = onSwitchUiStyle,
+            } else {
+                // Marka UI (default)
+                when (activeTab) {
+                    null -> {
+                        MarkaPermissionScreen(
+                            displaySpeedLimit = uiState.displaySpeedLimit,
+                            onAllowLocationClick = onAllowLocationClick,
+                            onLaterClick = onDismissOnboarding,
                         )
                     }
-                }
 
-                RambuTab.PERJALANAN -> {
-                    if (isWideLandscape) {
-                        PerjalananLandscapeScreen(
-                            uiState = uiState,
-                            onSelectTab = onSelectTab,
-                            onToggleLandscapeMenu = onToggleLandscapeMenu,
-                            onResetTrip = onResetTrip,
-                            onExportGpx = onExportGpx,
-                        )
-                    } else {
-                        PerjalananScreen(
-                            uiState = uiState,
-                            onSelectTab = onSelectTab,
-                            onResetTrip = onResetTrip,
-                            onExportGpx = onExportGpx,
-                            isShortWindow = isLandscape,
-                        )
+                    AppTab.ALARM -> {
+                        if (isWideLandscape) {
+                            MarkaAlarmLandscapeScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onToggleLandscapeMenu = onToggleLandscapeMenu,
+                                onSpeedLimitChange = onSpeedLimitChange,
+                                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                                onCycleEarlyWarning = onCycleEarlyWarning,
+                                onCycleAlarmSound = onCycleAlarmSound,
+                                onToggleVibration = onToggleVibration,
+                                onToggleTts = onToggleTts,
+                                onCycleBuffer = onCycleBuffer,
+                                onCycleAlarmPattern = onCycleAlarmPattern,
+                                onAlarmPauseChange = onAlarmPauseChange,
+                                onToggleSimulation = onToggleSimulation,
+                                onSimulatedSpeedChange = onSimulatedSpeedChange,
+                                onSwitchUiStyle = onSwitchUiStyle,
+                            )
+                        } else {
+                            MarkaAlarmScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onSpeedLimitChange = onSpeedLimitChange,
+                                onSpeedLimitAdjust = onSpeedLimitAdjust,
+                                onCycleEarlyWarning = onCycleEarlyWarning,
+                                onCycleAlarmSound = onCycleAlarmSound,
+                                onToggleVibration = onToggleVibration,
+                                onToggleTts = onToggleTts,
+                                onCycleBuffer = onCycleBuffer,
+                                onCycleAlarmPattern = onCycleAlarmPattern,
+                                onAlarmPauseChange = onAlarmPauseChange,
+                                onToggleSimulation = onToggleSimulation,
+                                onSimulatedSpeedChange = onSimulatedSpeedChange,
+                                onSwitchUiStyle = onSwitchUiStyle,
+                            )
+                        }
                     }
-                }
 
-                else -> {
-                    if (isLandscape) {
-                        KecepatanLandscapeScreen(
-                            uiState = uiState,
-                            onSelectTab = onSelectTab,
-                            onToggleLandscapeMenu = onToggleLandscapeMenu,
-                            onSnoozeAlarm = onSnoozeAlarm,
-                            onUnsnoozeAlarm = onUnsnoozeAlarm,
-                            onToggleUnit = onToggleUnit,
-                            onGpsActionClick = onGpsActionClick,
-                            onSelectRightMode = onSelectRightMode,
-                            onToggleMapDarkTheme = onToggleMapDarkTheme,
-                            onLaunchGoogleMaps = onLaunchGoogleMaps,
-                        )
-                    } else {
-                        KecepatanPortraitScreen(
-                            uiState = uiState,
-                            onSelectTab = onSelectTab,
-                            onSnoozeAlarm = onSnoozeAlarm,
-                            onUnsnoozeAlarm = onUnsnoozeAlarm,
-                            onToggleUnit = onToggleUnit,
-                            onGpsActionClick = onGpsActionClick,
-                        )
+                    AppTab.PERJALANAN -> {
+                        if (isWideLandscape) {
+                            MarkaTripLandscapeScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onToggleLandscapeMenu = onToggleLandscapeMenu,
+                                onResetTrip = onResetTrip,
+                                onExportGpx = onExportGpx,
+                            )
+                        } else {
+                            MarkaTripScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onResetTrip = onResetTrip,
+                                onExportGpx = onExportGpx,
+                                isShortWindow = isLandscape,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        if (isLandscape) {
+                            MarkaSpeedLandscapeScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onToggleLandscapeMenu = onToggleLandscapeMenu,
+                                onSnoozeAlarm = onSnoozeAlarm,
+                                onUnsnoozeAlarm = onUnsnoozeAlarm,
+                                onToggleUnit = onToggleUnit,
+                                onGpsActionClick = onGpsActionClick,
+                                onSelectRightMode = onSelectRightMode,
+                                onToggleMapDarkTheme = onToggleMapDarkTheme,
+                                onLaunchGoogleMaps = onLaunchGoogleMaps,
+                            )
+                        } else {
+                            MarkaSpeedPortraitScreen(
+                                uiState = uiState,
+                                onSelectTab = onSelectTab,
+                                onSnoozeAlarm = onSnoozeAlarm,
+                                onUnsnoozeAlarm = onUnsnoozeAlarm,
+                                onToggleUnit = onToggleUnit,
+                                onGpsActionClick = onGpsActionClick,
+                            )
+                        }
                     }
                 }
             }

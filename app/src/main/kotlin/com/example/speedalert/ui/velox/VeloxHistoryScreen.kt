@@ -58,9 +58,9 @@ import com.example.speedalert.domain.OverspeedEvent
 import com.example.speedalert.domain.SpeedCalculator
 import com.example.speedalert.domain.SpeedSample
 import com.example.speedalert.domain.SpeedUnit
-import com.example.speedalert.ui.speedometer.RambuTab
+import com.example.speedalert.ui.speedometer.AppTab
 import com.example.speedalert.ui.speedometer.SpeedometerUiState
-import com.example.speedalert.ui.speedometer.formatRambuClock
+import com.example.speedalert.ui.speedometer.formatClock
 import com.example.speedalert.ui.theme.ChakraPetchFontFamily
 import com.example.speedalert.ui.theme.DmSansFontFamily
 import com.example.speedalert.ui.theme.IbmPlexMonoFontFamily
@@ -75,12 +75,12 @@ import kotlin.math.roundToInt
 @Composable
 fun VeloxHistoryPortraitScreen(
     uiState: SpeedometerUiState,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onExportGpxClick: () -> Unit,
     onResetTripClick: () -> Unit,
 ) {
-    val startClock = formatRambuClock(uiState.tripStartTimestampMs).replace('.', ':')
-    val endClock = formatRambuClock(uiState.lastSampleTimestampMs).replace('.', ':')
+    val startClock = formatClock(uiState.tripStartTimestampMs).replace('.', ':')
+    val endClock = formatClock(uiState.lastSampleTimestampMs).replace('.', ':')
 
     Column(
         modifier = Modifier
@@ -146,7 +146,7 @@ fun VeloxHistoryPortraitScreen(
         }
 
         VeloxBottomTabBar(
-            selectedTab = RambuTab.PERJALANAN,
+            selectedTab = AppTab.PERJALANAN,
             isAlarmState = false,
             onSelectTab = onSelectTab,
         )
@@ -160,13 +160,13 @@ fun VeloxHistoryPortraitScreen(
 fun VeloxHistoryLandscapeScreen(
     uiState: SpeedometerUiState,
     nowMs: Long,
-    onSelectTab: (RambuTab) -> Unit,
+    onSelectTab: (AppTab) -> Unit,
     onToggleLandscapeMenu: () -> Unit = {},
     onExportGpxClick: () -> Unit,
     onResetTripClick: () -> Unit,
 ) {
-    val startClock = formatRambuClock(uiState.tripStartTimestampMs).replace('.', ':')
-    val endClock = formatRambuClock(uiState.lastSampleTimestampMs).replace('.', ':')
+    val startClock = formatClock(uiState.tripStartTimestampMs).replace('.', ':')
+    val endClock = formatClock(uiState.lastSampleTimestampMs).replace('.', ':')
 
     Row(
         modifier = Modifier
@@ -176,7 +176,7 @@ fun VeloxHistoryLandscapeScreen(
     ) {
         VeloxLandscapeNavRail(
             uiState = uiState,
-            selectedTab = RambuTab.PERJALANAN,
+            selectedTab = AppTab.PERJALANAN,
             isAlarmState = false,
             onSelectTab = onSelectTab,
             onToggleCollapse = onToggleLandscapeMenu,
@@ -226,7 +226,7 @@ fun VeloxHistoryLandscapeScreen(
                     GpxExportPill(label = "EKSPOR GPX", onClick = onExportGpxClick)
                     ResetPillButton(onClick = onResetTripClick)
                     Text(
-                        text = formatRambuClock(nowMs).replace('.', ':'),
+                        text = formatClock(nowMs).replace('.', ':'),
                         fontFamily = IbmPlexMonoFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
@@ -371,9 +371,9 @@ private fun VeloxSpeedProfileChartCard(
     title: String,
 ) {
     val textMeasurer = rememberTextMeasurer()
-    val startClock = formatRambuClock(uiState.tripStartTimestampMs).replace('.', ':')
-    val midClock = formatRambuClock((uiState.tripStartTimestampMs + uiState.lastSampleTimestampMs) / 2).replace('.', ':')
-    val endClock = formatRambuClock(uiState.lastSampleTimestampMs).replace('.', ':')
+    val startClock = formatClock(uiState.tripStartTimestampMs).replace('.', ':')
+    val midClock = formatClock((uiState.tripStartTimestampMs + uiState.lastSampleTimestampMs) / 2).replace('.', ':')
+    val endClock = formatClock(uiState.lastSampleTimestampMs).replace('.', ':')
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -716,7 +716,7 @@ private fun ViolationEventCard(
     val peakDisp = SpeedCalculator.convertFromKmh(event.peakSpeedKmh.toFloat(), unit).roundToInt()
     val limDisp = SpeedCalculator.convertFromKmh(event.limitKmh.toFloat(), unit).roundToInt()
     val deltaDisp = (peakDisp - limDisp).coerceAtLeast(1)
-    val clockStr = formatRambuClock(event.startTimestampMs).replace('.', ':')
+    val clockStr = formatClock(event.startTimestampMs).replace('.', ':')
     val locText = if (event.latitude != null && event.longitude != null) {
         String.format(Locale.US, "GPS %.4f, %.4f", event.latitude, event.longitude)
     } else {

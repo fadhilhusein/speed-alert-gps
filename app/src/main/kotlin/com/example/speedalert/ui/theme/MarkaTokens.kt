@@ -7,9 +7,9 @@ import androidx.compose.ui.text.font.FontWeight
 import com.example.speedalert.R
 
 /**
- * Exact design tokens from the "Claude - Rambu" page in gps-speedometer-app.pen.
+ * Exact design tokens from the "Marka" page in gps-speedometer-app.pen.
  */
-object RambuColors {
+object MarkaColors {
     val Green = Color(0xFF00573F)
     val GreenFill = Color(0xFF007A58)
     val Yellow = Color(0xFFFFD75E)
